@@ -37,6 +37,34 @@ describe('live YOLO11 source-space vehicle decoding', () => {
     for (let c = 0; c < 84; c++) tensor[c * ANCHORS + 1] = next[c * ANCHORS + 1];
     expect(decodeTrafficVehicles(tensor, trafficLetterbox(1280, 720))).toHaveLength(1);
   });
+  it('keeps separate same-class vehicles with overlapping boxes and distinct centers', () => {
+    const tensor = outputFor(2, .95);
+    tensor[1] = 384;
+    tensor[ANCHORS + 1] = 320;
+    tensor[2 * ANCHORS + 1] = 200;
+    tensor[3 * ANCHORS + 1] = 100;
+    tensor[6 * ANCHORS + 1] = .86;
+
+    expect(decodeTrafficVehicles(tensor, trafficLetterbox(640, 640)).map(box => box.x))
+      .toEqual([320, 384]);
+
+    tensor[6 * ANCHORS + 1] = .47;
+    expect(decodeTrafficVehicles(tensor, trafficLetterbox(640, 640)).map(box => box.x))
+      .toEqual([320]);
+  });
+  it('keeps a car partly occluded next to a truck and removes a centered duplicate', () => {
+    const tensor = outputFor(7, .95);
+    for (const [anchor, x, y, score] of [[1, 395, 345, .86], [2, 323, 322, .84]]) {
+      tensor[anchor] = x;
+      tensor[ANCHORS + anchor] = y;
+      tensor[2 * ANCHORS + anchor] = 65;
+      tensor[3 * ANCHORS + anchor] = 42;
+      tensor[6 * ANCHORS + anchor] = score;
+    }
+
+    const boxes = decodeTrafficVehicles(tensor, trafficLetterbox(640, 640));
+    expect(boxes.map(box => [box.className, box.x])).toEqual([['truck', 320], ['car', 395]]);
+  });
   it('finds a small lower-confidence motorcycle without weakening car detection', () => {
     const motorcycle = outputFor(3, .31);
     motorcycle[2 * ANCHORS] = 4;

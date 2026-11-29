@@ -167,10 +167,10 @@ export function reconcileVehicles(
     });
   }
   viable.forEach((candidate, index) => {
-    if (usedNew.has(index) || candidate.isPredicted) return;
-    // A predicted-only box cannot establish a fresh vehicle ID.
-    // Avoid duplicated boxes for the same vehicle.
-    if (assigned.some(track => overlapsDuplicate(track, candidate, .4))) return;
+    if (usedNew.has(index)) return;
+    // These candidates already passed detector suppression. Only remove
+    // near-identical boxes that may have converged during optical replay.
+    if (assigned.some(track => overlapsDuplicate(track, candidate, .72))) return;
     // If optical tracking temporarily lost this car, reuse the ID that the
     // persistent detector assigned it earlier rather than creating a new tag.
     const remembered = knownSourceIds.get(candidate.id);

@@ -12,6 +12,19 @@ function car(x: number, y = 120, id = 0): LiveTrack {
 }
 
 describe('persistent crowded vehicle tracking', () => {
+  it('shows separate overlapping vehicles observed in the same detector pass', () => {
+    const first = reconcileVehicles([], [car(100, 120, 11), car(120, 120, 12)], 2, 1);
+
+    expect(first.tracks.map(track => track.x)).toEqual([100, 120]);
+    expect(first.sourceAssignments).toEqual(new Map([[11, 1], [12, 2]]));
+  });
+  it('suppresses near-identical boxes that converge during optical replay', () => {
+    const first = reconcileVehicles([], [car(100, 120, 11), car(102, 120, 12)], 2, 1);
+
+    expect(first.tracks.map(track => track.x)).toEqual([100]);
+    expect(first.sourceAssignments).toEqual(new Map([[11, 1]]));
+  });
+
   it('keeps all 24 cars uniquely identified even if new YOLO IDs are shuffled', () => {
     const initial = Array.from({ length: 24 }, (_, i) =>
       car(40 + (i % 8) * 86, 40 + Math.floor(i / 8) * 95, 300 + i)

@@ -7,6 +7,7 @@ const ANCHORS = 8400;
 // Do not change thresholds for cars, buses or trucks while recovering tiny bikes.
 const MOTORCYCLE_CONFIDENCE = 0.28;
 const BICYCLE_CONFIDENCE = 0.33;
+const OVERLAPPING_VEHICLE_CONFIDENCE = 0.54;
 const MAX_SELECTED_VEHICLES = 80;
 const VEHICLE_CLASSES = [...VEHICLE_CLASS_IDS];
 
@@ -161,7 +162,14 @@ export function decodeTrafficVehicles(
       const o = overlap(candidate, existing);
       // Distinct bicycles and motorcycles often overlap in traffic. Suppress
       // cross-class duplicates only when the two geometries closely agree.
-      return sameGroup ? o.iou >= 0.43 || o.containment >= 0.82 : o.iou >= 0.72;
+      if (!sameGroup) return o.iou >= 0.72;
+      if (o.iou >= 0.65) return true;
+      if (o.iou < 0.43 && o.containment < 0.82) return false;
+      // Keep a second, confident vehicle if its center is displaced, even
+      // when a nearer vehicle covers much of its bounding box.
+      return candidate.prob < OVERLAPPING_VEHICLE_CONFIDENCE ||
+        (Math.abs(candidate.x - existing.x) <= Math.min(candidate.w, existing.w) * 0.25 &&
+         Math.abs(candidate.y - existing.y) <= Math.min(candidate.h, existing.h) * 0.25);
     })) continue;
     selected.push(candidate);
     if (selected.length >= MAX_SELECTED_VEHICLES) break;
