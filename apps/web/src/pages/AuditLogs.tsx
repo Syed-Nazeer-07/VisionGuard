@@ -1,13 +1,14 @@
 import { Modal } from '../components/ui/Modal';
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { 
   Search, Download, ShieldCheck, 
   User, Activity, Settings2, Key, ChevronRight, ChevronLeft,
-  Loader2, X, Eye, ShieldAlert, FileText, Filter, RotateCcw
+  Loader2, X, Eye, FileText, RotateCcw
 } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { supabase } from '../lib/supabase'
-import { subDays, startOfDay, format as formatDate, formatDistanceToNow } from 'date-fns'
+import { subDays, startOfDay, format as formatDate } from 'date-fns'
+import { csvCell } from '../services/csvExport'
 
 // Safe metadata sanitizer to ensure no passwords, tokens, or secrets are ever exposed
 function sanitizeAuditMetadata(meta: any): any {
@@ -36,6 +37,7 @@ function sanitizeAuditMetadata(meta: any): any {
 export function AuditLogs() {
   const [logs, setLogs] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   
   // Filters
   const [searchQuery, setSearchQuery] = useState('')
@@ -49,11 +51,7 @@ export function AuditLogs() {
   // Inspection Modal
   const [inspectedLog, setInspectedLog] = useState<any | null>(null)
 
-  useEffect(() => {
-    fetchLogs()
-  }, [])
-
-  const fetchLogs = async () => {
+  const fetchLogs = useCallback(async () => {
     setLoading(true)
     try {
       const { data, error } = await supabase
@@ -62,15 +60,18 @@ export function AuditLogs() {
         .order('timestamp', { ascending: false })
         .limit(500)
       
-      if (data && !error) {
-        setLogs(data)
-      }
+      if (error) throw error
+      setLogs(data ?? [])
+      setLoadError(false)
     } catch (err) {
+      setLoadError(true)
       console.warn('Failed to load audit logs:', err)
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
+
+  useEffect(() => { void fetchLogs() }, [fetchLogs])
 
   // Filter logs based on search, event type, and date range
   const filteredLogs = useMemo(() => {
@@ -118,10 +119,7 @@ export function AuditLogs() {
 
   // Export CSV
   const handleExportCSV = () => {
-    if (filteredLogs.length === 0) {
-      alert('No audit logs available to export.')
-      return
-    }
+    if (!filteredLogs.length || loading || loadError) return
 
     const headers = ['Timestamp', 'Log ID', 'User Name', 'User Email', 'Action', 'Resource', 'Details']
     const rows = filteredLogs.map(log => [
@@ -134,7 +132,7 @@ export function AuditLogs() {
       JSON.stringify(sanitizeAuditMetadata(log.metadata || log.details || {}))
     ])
 
-    const csvContent = [headers.join(','), ...rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(','))].join('\n')
+    const csvContent = [headers.join(','), ...rows.map(row => row.map(csvCell).join(','))].join('\n')
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
@@ -162,25 +160,27 @@ export function AuditLogs() {
         <div>
           <div className="vg-admin-heading flex items-center gap-2.5">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">System Audit Trail</h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 font-mono">
-              Immutable Records
-            </span>
           </div>
-          <p className="text-sm text-slate-500 mt-1">
-            Historical transaction log of all administrative operations, security changes, and case resolutions.
+          <p className="text-sm text-[var(--vg-subtext)] mt-1">
+            Review recent account, configuration and operational events.
           </p>
         </div>
 
         <div className="vg-admin-actions flex items-center gap-3">
-          <button 
+          <button type="button" disabled={loading || loadError || !filteredLogs.length}
             onClick={handleExportCSV}
-            className="flex items-center gap-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-3.5 py-2 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer"
+            className="vg-secondary flex items-center gap-2 disabled:opacity-50"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export CSV</span>
           </button>
         </div>
       </div>
+
+      {loadError && <div className="vg-activity-alert">
+        <p role="alert">Could not load the audit events.</p>
+        <button className="vg-secondary mt-2" type="button" disabled={loading} onClick={() => void fetchLogs()}>Retry audit events</button>
+      </div>}
 
       {/* Main Card */}
       <div className="bg-white border border-slate-200 rounded-xl shadow-2xs flex flex-col overflow-hidden">
@@ -189,8 +189,8 @@ export function AuditLogs() {
         <div className="p-3.5 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/50">
           <div className="relative flex-1 max-w-md">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input 
-              type="text" 
+            <input
+              type="search" aria-label="Search audit events"
               value={searchQuery}
               onChange={e => { setSearchQuery(e.target.value); setPage(1); }}
               placeholder="Search by Event, Actor, Resource, or Metadata..." 
@@ -200,6 +200,7 @@ export function AuditLogs() {
 
           <div className="vg-audit-filters flex flex-wrap items-center gap-2">
             <select
+              aria-label="Filter audit events by category"
               value={typeFilter}
               onChange={e => { setTypeFilter(e.target.value); setPage(1); }}
               className="py-1.5 px-2.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500 transition-colors shadow-2xs cursor-pointer"
@@ -212,6 +213,7 @@ export function AuditLogs() {
             </select>
 
             <select
+              aria-label="Filter audit events by date"
               value={dateFilter}
               onChange={e => { setDateFilter(e.target.value); setPage(1); }}
               className="py-1.5 px-2.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500 transition-colors shadow-2xs cursor-pointer"
@@ -224,6 +226,7 @@ export function AuditLogs() {
 
             {(searchQuery || typeFilter !== 'All' || dateFilter !== 'All') && (
               <button
+                aria-label="Clear audit event filters"
                 onClick={() => { setSearchQuery(''); setTypeFilter('All'); setDateFilter('All'); setPage(1); }}
                 className="flex items-center gap-1 px-2 py-1 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg font-medium cursor-pointer"
                 title="Reset Filters"
@@ -241,11 +244,11 @@ export function AuditLogs() {
               <Loader2 className="w-8 h-8 animate-spin text-blue-600 mb-2" />
               <p className="text-xs font-medium text-slate-500">Querying historical audit records from database...</p>
             </div>
-          ) : paginatedLogs.length === 0 ? (
+          ) : paginatedLogs.length === 0 ? !loadError && (
             <div className="h-64 flex flex-col items-center justify-center text-slate-400 p-8 text-center">
               <Activity className="w-10 h-10 opacity-30 mb-2" />
               <p className="text-sm font-semibold text-slate-700">No audit logs found</p>
-              <p className="text-xs text-slate-400 mt-1">Try clearing your search query or filters.</p>
+              <p className="text-xs text-[var(--vg-subtext)] mt-1">Try clearing your search query or filters.</p>
             </div>
           ) : (
             <table className="w-full text-left border-collapse whitespace-nowrap text-xs">
@@ -323,6 +326,7 @@ export function AuditLogs() {
           </div>
           <div className="flex items-center gap-2">
             <button
+              aria-label="Previous audit events page"
               onClick={() => setPage(p => Math.max(1, p - 1))}
               disabled={page <= 1}
               className="p-1 border border-slate-200 rounded hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
@@ -331,6 +335,7 @@ export function AuditLogs() {
             </button>
             <span className="text-[11px] font-semibold px-2">Page {page} of {totalPages}</span>
             <button
+              aria-label="Next audit events page"
               onClick={() => setPage(p => Math.min(totalPages, p + 1))}
               disabled={page >= totalPages}
               className="p-1 border border-slate-200 rounded hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"

@@ -23,6 +23,7 @@ export function PaginatedRows<T>({
 
   const pages = Math.max(1, Math.ceil(items.length / pageSize));
   const currentPage = Math.min(page, pages);
+  if (page !== currentPage) setPage(currentPage);
   const start = (currentPage - 1) * pageSize;
   const end = Math.min(items.length, start + pageSize);
 

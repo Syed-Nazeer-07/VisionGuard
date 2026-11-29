@@ -235,11 +235,18 @@ function AccountVideoLibrary() {
   const normalizedSearch = search.trim().toLocaleLowerCase();
   const visibleVideos = normalizedSearch ? b2Videos.filter(video =>
     video.filename.toLocaleLowerCase().includes(normalizedSearch)) : b2Videos;
-  const visibleSessions = records.filter(run =>
-    (!normalizedSearch || [run.sourceName, run.id].some(value => value.toLocaleLowerCase().includes(normalizedSearch))) &&
-    (sourceFilter === 'all' || (sourceFilter === 'live' ? run.sourceType === 'live-stream' : run.sourceType !== 'live-stream')))
-    .sort((a, b) => order === 'name' ? a.sourceName.localeCompare(b.sourceName) :
-      order === 'tracks' ? countRepeatedTracks(b) - countRepeatedTracks(a) : b.createdAt - a.createdAt);
+  const visibleSessions = useMemo(() => {
+    const matches = records.filter(run =>
+      (!normalizedSearch || [run.sourceName, run.id].some(value => value.toLocaleLowerCase().includes(normalizedSearch))) &&
+      (sourceFilter === 'all' || (sourceFilter === 'live' ? run.sourceType === 'live-stream' : run.sourceType !== 'live-stream')));
+    if (order === 'tracks') {
+      return matches.map(run => ({ run, tracks: countRepeatedTracks(run) }))
+        .sort((a, b) => b.tracks - a.tracks || b.run.createdAt - a.run.createdAt)
+        .map(({ run }) => run);
+    }
+    return matches.sort((a, b) => order === 'name' ? a.sourceName.localeCompare(b.sourceName) : b.createdAt - a.createdAt);
+  }, [records, normalizedSearch, sourceFilter, order]);
+  const hasFilters = Boolean(normalizedSearch || sourceFilter !== 'all');
   const cloudByRun = new Map<string, B2VideoRow>();
   for (const video of b2Videos) {
     const runId = video.metadata && typeof video.metadata === 'object' && !Array.isArray(video.metadata) &&
@@ -307,8 +314,10 @@ function AccountVideoLibrary() {
         </div>
         {!loaded ? <p className="vg-empty-row" role="status">Loading session history…</p> :
           !visibleSessions.length ? <div className="vg-empty-state">
-            <strong>{normalizedSearch || sourceFilter !== 'all' ? 'No matching sessions.' : 'No saved sessions yet.'}</strong>
-            {normalizedSearch || sourceFilter !== 'all' ? 'Change the search or source filter.' : 'Your analysis history will appear after processing footage.'}
+            <strong>{hasFilters ? 'No matching sessions.' : 'No saved sessions yet.'}</strong>
+            {hasFilters ? <button type="button" className="vg-secondary" onClick={() => {
+              setSearch(''); setSourceFilter('all');
+            }}>Clear filters</button> : <Link to="/app/analyze">Start an analysis</Link>}
           </div> : <>
           <div className="vg-history-row vg-history-labels" aria-hidden="true"><span>Source / date</span><span>Repeated tracks</span><span>Review flags</span><span>Original / actions</span></div>
           <PaginatedRows items={visibleSessions} itemLabel="analysis sessions" resetKey={normalizedSearch + sourceFilter + order}
@@ -355,7 +364,8 @@ function AccountVideoLibrary() {
             <p className="truncate text-sm font-semibold text-slate-800">{localVideo.name}</p>
             <p className="mt-1 text-xs text-slate-500">Local only · {(localVideo.size/1048576).toFixed(1)} MB · Not uploaded to cloud</p>
           </div>
-          <Link to="/app/analyze" className="text-xs font-semibold text-[#bd5035] hover:underline">Open Live Analysis</Link>
+          <Link to={localVideo.runId ? '/app/analyze?local=' + encodeURIComponent(localVideo.runId) : '/app/analyze'}
+            className="text-xs font-semibold text-[#bd5035] hover:underline">Open retained video</Link>
         </div>}
       </section>
       <section className="vg-panel overflow-hidden">

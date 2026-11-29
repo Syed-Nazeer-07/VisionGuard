@@ -17,6 +17,7 @@ from urllib.request import urlopen
 
 from selenium import webdriver
 from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import Select, WebDriverWait
 
 BASE = os.environ.get("VISIONGUARD_SMOKE_BASE", "http://127.0.0.1:3000")
@@ -126,6 +127,7 @@ def check_anchor_scroll(driver):
     assert position["h"] <= position["top"] <= position["h"] + 55, (
         "Anchor obscured or smooth-scrolling stalled:", position
     )
+    assert driver.execute_script("return document.activeElement.id") == "platform"
 
 
 
@@ -140,7 +142,7 @@ def check_responsive_geometry(driver, width: int, height: int):
     navigate_home(driver)
     layout = driver.execute_script(
         """const selectors=['.vgn-nav','.vgn-hero-content','.vgn-hero-content h1',
-                            '.vgn-hero-actions','.vgn-hero-demo','.vgn-product-showcase','.vgn-feature-strip'];
+                            '.vgn-hero-actions','.vgn-hero-demo','.vgn-product-showcase','.vgn-preview-switch'];
            const clipped=selectors.flatMap(selector => {
              const el=document.querySelector(selector);
              if(!el)return [selector+': missing'];
@@ -171,15 +173,24 @@ def check_responsive_geometry(driver, width: int, height: int):
     WebDriverWait(driver, 5).until(lambda d: d.find_element(By.TAG_NAME, "html").get_attribute("data-theme") == "dark")
     Select(theme).select_by_value("system")
 
-    frame = driver.find_element(By.CSS_SELECTOR, '.vgn-stage-image img')
+    frame = driver.find_element(By.ID, 'vgn-detection-preview')
     driver.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'})", frame)
-    WebDriverWait(driver, 5).until(lambda d: d.execute_script("""
-        const frame = document.querySelector('.vgn-stage-image img');
-        return frame?.complete && frame.naturalWidth > 0 &&
-          frame.getAttribute('src') === '/traffic_flow_analysis.jpg';
-    """))
-    assert len(driver.find_elements(By.CSS_SELECTOR, '.vgn-feature-strip > div')) == 3
-    assert not driver.find_elements(By.CSS_SELECTOR, '.vgn-stage-tab')
+
+    def wait_for_frame(filename):
+        WebDriverWait(driver, 5).until(lambda d: d.execute_script("""
+            const frame = document.getElementById('vgn-detection-preview');
+            return frame?.complete && frame.naturalWidth > 0 && frame.src.endsWith(arguments[0]);
+        """, filename))
+
+    toggle = driver.find_element(By.CSS_SELECTOR, '.vgn-preview-switch')
+    wait_for_frame('motorway-detections.webp')
+    assert toggle.get_attribute('aria-checked') == 'true'
+    toggle.send_keys(Keys.SPACE)
+    wait_for_frame('motorway-recording-frame.webp')
+    assert toggle.get_attribute('aria-checked') == 'false'
+    toggle.click()
+    wait_for_frame('motorway-detections.webp')
+    assert toggle.get_attribute('aria-checked') == 'true'
     check_click_target(driver, '#platform a[href="/register"]', '/register')
 
     for route in ("/login", "/register"):

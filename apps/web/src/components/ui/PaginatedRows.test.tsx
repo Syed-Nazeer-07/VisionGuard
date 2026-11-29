@@ -52,4 +52,17 @@ describe('PaginatedRows', () => {
       expect(view.host.querySelector('nav')).toBeNull();
     } finally { view.dispose(); }
   });
+
+  it('moves back one visible page after a data refresh removes later pages', () => {
+    const view = mount(<PaginatedRows items={names} itemLabel="sessions" renderRow={renderRow}/>);
+    try {
+      const next = view.host.querySelector<HTMLButtonElement>('button[aria-label="Next sessions page"]')!;
+      act(() => next.click());
+      act(() => next.click());
+      view.update(<PaginatedRows items={names.slice(0, 15)} itemLabel="sessions" renderRow={renderRow}/>);
+      expect(view.host.textContent).toContain('Showing 11–15 of 15 sessions');
+      act(() => view.host.querySelector<HTMLButtonElement>('button[aria-label="Previous sessions page"]')!.click());
+      expect(view.host.textContent).toContain('Showing 1–10 of 15 sessions');
+    } finally { view.dispose(); }
+  });
 });

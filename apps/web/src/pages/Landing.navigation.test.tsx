@@ -50,14 +50,20 @@ function expectNativeRouteClick(selector: string, destination: string) {
 }
 
 describe('native browser navigation from the public landing page', () => {
-  it('uses a captured analysis frame with a working workspace entry link', () => {
+  it('switches between the original and captured detection frames', () => {
     const { host, dispose } = mountLanding();
     try {
-      expect(host.querySelector('.vgn-stage-image img')?.getAttribute('src')).toBe('/traffic_flow_analysis.jpg');
-      expect(host.querySelector('.vgn-stage-image figcaption')?.textContent).toBe('Illustrative traffic scene');
+      const image = host.querySelector('#vgn-detection-preview');
+      const toggle = host.querySelector<HTMLButtonElement>('button[role="switch"]')!;
+      expect(image?.getAttribute('src')).toBe('/imagery/motorway-detections.webp');
+      expect(toggle.getAttribute('aria-checked')).toBe('true');
+      act(() => toggle.click());
+      expect(toggle.getAttribute('aria-checked')).toBe('false');
+      expect(image?.getAttribute('src')).toBe('/imagery/motorway-recording-frame.webp');
+      act(() => toggle.click());
+      expect(toggle.getAttribute('aria-checked')).toBe('true');
+      expect(image?.getAttribute('src')).toBe('/imagery/motorway-detections.webp');
       expect(host.querySelector('#platform a[href="/register"]')).not.toBeNull();
-      expect(host.querySelectorAll('.vgn-feature-strip > div')).toHaveLength(3);
-      expect(host.querySelector('.vgn-stage-tab')).toBeNull();
     } finally { dispose(); }
   });
   it('shows the theme selection and persists a choice', () => {

@@ -20,6 +20,7 @@ export function Landing() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [active, setActive] = useState('');
   const [scrolled, setScrolled] = useState(false);
+  const [showDetections, setShowDetections] = useState(true);
   const menuRef = useRef<HTMLButtonElement>(null);
   const headerRef = useRef<HTMLElement>(null);
 
@@ -66,7 +67,11 @@ export function Landing() {
   }, []);
 
   const sectionLinks = sections.map(({ id, label }) => <a key={id} href={'#' + id}
-    aria-current={active === id ? 'location' : undefined} onClick={() => setMobileOpen(false)}>{label}</a>);
+    aria-current={active === id ? 'location' : undefined} onClick={event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      setMobileOpen(false);
+      document.getElementById(id)?.focus({ preventScroll: true });
+    }}>{label}</a>);
 
   return <div className="vgn">
     <a href="#main" className="vgn-skip">Skip to content</a>
@@ -92,7 +97,7 @@ export function Landing() {
       </nav>}
     </header>
 
-    <main id="main">
+    <main id="main" tabIndex={-1}>
       <section className="vgn-hero">
         <div className="vgn-shell vgn-hero-content">
           <p className="vgn-kicker"><span/> Traffic video analysis</p>
@@ -114,26 +119,29 @@ export function Landing() {
         </figure>
       </section>
 
-      <section className="vgn-section vgn-shell vgn-reveal" id="platform">
-        <div className="vgn-product-heading">
-          <div><p className="vgn-kicker">The detector</p><h2>See beyond the footage.</h2></div>
+      <section className="vgn-section vgn-shell vgn-product vgn-reveal" id="platform" tabIndex={-1} aria-labelledby="vgn-product-title">
+        <div className="vgn-product-copy">
+          <p className="vgn-kicker">Detection preview</p>
+          <h2 id="vgn-product-title">See what the detector sees.</h2>
+          <p>Toggle vehicle boxes to compare the original motorway frame with VisionGuard’s YOLO11s output.</p>
           <a href="/register" className="vgn-text-action">Open the workspace <ArrowRight size={16}/></a>
         </div>
-        <div className="vgn-product-showcase">
-          <div className="vgn-preview-bar"><span><ScanLine size={16}/> Vehicle tracking</span><span>Traffic analysis</span></div>
-          <figure className="vgn-stage-image">
-            <img src="/traffic_flow_analysis.jpg" alt="Elevated view of multilane urban highway traffic with cars, trucks and buses" loading="lazy" decoding="async"/>
-            <figcaption>Illustrative traffic scene</figcaption>
-          </figure>
-          <div className="vgn-feature-strip">
-            <div><span className="vgn-feature-index">01</span><h3>Detect</h3><p>Identify vehicles in recorded footage.</p></div>
-            <div><span className="vgn-feature-index">02</span><h3>Track</h3><p>Follow movement across frames.</p></div>
-            <div><span className="vgn-feature-index">03</span><h3>Review</h3><p>Revisit sessions and export findings.</p></div>
+        <figure className="vgn-product-showcase">
+          <div className="vgn-preview-bar">
+            <span><Film size={16} aria-hidden="true"/> A40 motorway</span>
+            <button className="vgn-preview-switch" type="button" role="switch" aria-checked={showDetections}
+              aria-controls="vgn-detection-preview" onClick={() => setShowDetections(value => !value)}>
+              Vehicle boxes<span aria-hidden="true"/>
+            </button>
           </div>
-        </div>
+          <img id="vgn-detection-preview" width="960" height="540" loading="lazy" decoding="async"
+            src={showDetections ? '/imagery/motorway-detections.webp' : '/imagery/motorway-recording-frame.webp'}
+            alt={showDetections ? 'Green detection boxes around vehicles on the A40 motorway' : 'Traffic on the A40 motorway in the original frame'}/>
+          <figcaption>Frame from the sample recording included with VisionGuard</figcaption>
+        </figure>
       </section>
 
-      <section className="vgn-capabilities vgn-section vgn-reveal" id="capabilities">
+      <section className="vgn-capabilities vgn-section vgn-reveal" id="capabilities" tabIndex={-1}>
         <div className="vgn-shell">
           <div className="vgn-section-heading vgn-source-heading">
             <div><p className="vgn-kicker">Flexible input</p><h2>Start with any scene.</h2></div>
@@ -151,7 +159,7 @@ export function Landing() {
         </div>
       </section>
 
-      <section className="vgn-section vgn-shell vgn-reveal" id="workflow">
+      <section className="vgn-section vgn-shell vgn-reveal" id="workflow" tabIndex={-1}>
         <div className="vgn-section-heading"><h2>Your analysis workflow.</h2><p>Study traffic patterns, compare recorded scenes and review events that need a closer look.</p></div>
         <ol className="vgn-workflow">
           <li><h3>Choose a source</h3><p>Upload a recording or try the included motorway sample.</p></li>

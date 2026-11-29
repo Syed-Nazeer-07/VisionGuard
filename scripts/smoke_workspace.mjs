@@ -10,6 +10,8 @@ const { chromium } = await import(process.env.VISIONGUARD_PLAYWRIGHT_MODULE || '
 const fixtureVideo = fileURLToPath(new URL('../apps/web/public/imagery/motorway-sample.mp4', import.meta.url));
 const modelPath = process.env.VISIONGUARD_SMOKE_MODEL;
 const testBrowserTab = process.env.VISIONGUARD_SMOKE_TAB === '1';
+let releaseModelDownload = () => {};
+const modelDownloadGate = new Promise(resolve => { releaseModelDownload = resolve; });
 const captureTitle = 'VisionGuard Capture Fixture';
 const screenshots = process.env.VISIONGUARD_SMOKE_SCREENSHOTS;
 if (screenshots) await mkdir(screenshots, { recursive: true });
@@ -35,6 +37,8 @@ await context.addInitScript(({account, profile}) => {
 
 const cloud = new Map();
 let role = 'Admin';
+let auditUnavailable = false;
+let directoryUnavailable = false;
 await context.route('https://visionguard-fixture.invalid/**', async route => {
   const req = route.request();
   const url = new URL(req.url());
@@ -44,13 +48,19 @@ await context.route('https://visionguard-fixture.invalid/**', async route => {
   let json = [];
   const status = 200;
   if (table === 'profiles') {
+    if (directoryUnavailable && url.searchParams.has('order'))
+      return route.fulfill({status:403, headers, json:{message:'Directory fixture unavailable'}});
     const fixtureProfile = { ...profile, role };
     json = req.headers().accept?.includes('object+json') ? fixtureProfile : [fixtureProfile];
   }
   if (table === 'user_settings') json = req.headers().accept?.includes('object+json') ? {id:account} : [{id:account}];
   if (table === 'user') json = {id:account,email:profile.email,user_metadata:{full_name:profile.name}};
   if (table === 'system_settings') json = {key:'evidence_retention_days',value:30};
-  if (table === 'audit_logs') json = req.method() === 'GET' ? [] : null;
+  if (table === 'audit_logs') {
+    if (req.method() === 'GET' && auditUnavailable)
+      return route.fulfill({status:403, headers, json:{message:'Audit fixture unavailable'}});
+    json = req.method() === 'GET' ? [] : null;
+  }
   if (table === 'video-storage') json = { configured: false };
   if (table === 'user_analysis_records') {
     if (req.method() === 'POST') {
@@ -63,10 +73,13 @@ await context.route('https://visionguard-fixture.invalid/**', async route => {
 });
 
 
-if (modelPath) await context.route('**/models/yolo11s.onnx', route => route.fulfill({
-  path: modelPath, contentType: 'application/octet-stream',
-  headers: { 'cross-origin-resource-policy': 'same-origin' },
-}));
+if (modelPath) await context.route('**/models/yolo11s.onnx', async route => {
+  await modelDownloadGate;
+  await route.fulfill({
+    path: modelPath, contentType: 'application/octet-stream',
+    headers: { 'cross-origin-resource-policy': 'same-origin' },
+  });
+});
 const page = await context.newPage();
 const screenshot = name => screenshots ? page.screenshot({ path: screenshots + '/' + name + '.jpg', type: 'jpeg', quality: 84 }) : Promise.resolve();
 const errors = [];
@@ -97,7 +110,14 @@ try {
   assert.equal(await menu.getAttribute('aria-expanded'),'false');
   checked.push('Mobile workspace drawer traps focus and restores it on Escape.');
 
+  directoryUnavailable = true;
   await open('/app/users', 'User Management');
+  await page.getByRole('alert').filter({hasText:'Could not load the user directory.'}).waitFor();
+  directoryUnavailable = false;
+  await page.getByRole('button',{name:'Retry user directory',exact:true}).click();
+  await page.getByRole('region',{name:'Workspace users table'}).getByText(profile.name,{exact:true}).waitFor();
+  await page.getByRole('combobox',{name:'Filter users by role'}).selectOption('Viewer');
+  await page.getByRole('combobox',{name:'Filter users by status'}).selectOption('All');
   await page.getByRole('button',{name:/add (new )?user|provision (new )?user|create user/i}).first().click();
   const dialog = page.getByRole('dialog');
   await dialog.waitFor();
@@ -111,6 +131,18 @@ try {
   await page.getByRole('button',{name:'Save retention'}).click();
   await page.getByText('Evidence retention saved.',{exact:true}).waitFor();
   checked.push('Admin retention saves one active key and records an audit entry through the test API.');
+
+  auditUnavailable = true;
+  await open('/app/audit','System Audit Trail');
+  await page.getByRole('alert').filter({hasText:'Could not load the audit events.'}).waitFor();
+  assert.ok(await page.getByRole('button',{name:'Export CSV',exact:true}).isDisabled());
+  auditUnavailable = false;
+  await page.getByRole('button',{name:'Retry audit events',exact:true}).click();
+  await page.getByText('No audit logs found',{exact:true}).waitFor();
+  await page.getByRole('combobox',{name:'Filter audit events by category'}).selectOption('Auth');
+  await page.getByRole('button',{name:'Clear audit event filters'}).click();
+  await page.getByRole('button',{name:'Previous audit events page'}).waitFor();
+  checked.push('Audit errors are actionable, empty results disable export, and admin filters and pagination have accessible names.');
 
   await open('/app/analyze','Live analysis');
   await page.getByText('Analysis settings', {exact:true}).click();
@@ -139,6 +171,21 @@ try {
   await screenshot('mobile-youtube-source');
   await page.keyboard.press('Escape');
   checked.push('Guided YouTube offers direct search and a browser tab-selection action.');
+
+  if (modelPath) {
+    await page.getByRole('button',{name:'Try sample footage'}).click();
+    try {
+      await page.getByText('PREPARING DETECTION',{exact:true}).waitFor();
+      const openingFrame = await page.locator('video').evaluate(video => ({paused:video.paused,time:video.currentTime}));
+      assert.deepEqual(openingFrame, {paused:true,time:0});
+    } finally {
+      releaseModelDownload();
+    }
+    await page.getByText('Detector ready',{exact:true}).waitFor({timeout:90000});
+    await page.waitForFunction(() => document.querySelector('video')?.currentTime > 0);
+    await page.getByRole('button',{name:'Close current source'}).click();
+    checked.push('A recording holds its opening frame while the model downloads and starts once detection is ready.');
+  }
 
   if (testBrowserTab) {
     const capturePage = await context.newPage();
@@ -224,6 +271,19 @@ try {
   await page.getByText('Original saved locally',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Close current source'}).click();
   await page.locator('video').waitFor({state:'detached'});
+  await page.getByRole('button',{name:'Open navigation'}).click();
+  await page.getByRole('link',{name:'History',exact:true}).click();
+  const historySearch = page.getByRole('searchbox',{name:'Search saved videos and sessions'});
+  await historySearch.fill('no-matching-session');
+  await page.getByRole('button',{name:'Clear filters',exact:true}).click();
+  assert.equal(await historySearch.inputValue(), '');
+  await page.getByText('Original video storage',{exact:true}).click();
+  const retainedLink = page.getByRole('link',{name:'Open retained video',exact:true});
+  assert.match(await retainedLink.getAttribute('href'), /\/app\/analyze\?local=/);
+  await retainedLink.click();
+  await page.waitForFunction(()=>document.querySelector('video')?.src.startsWith('blob:'));
+  await page.getByRole('button',{name:'Close current source'}).click();
+  await page.locator('video').waitFor({state:'detached'});
   await openSources();
   await page.getByRole('button',{name:/Reopen saved video/}).click();
   await page.waitForFunction(()=>document.querySelector('video')?.currentTime > 0);
@@ -233,7 +293,7 @@ try {
   await openSources();
   await page.getByRole('button',{name:/Reopen saved video/}).waitFor({state:'hidden'});
   await page.keyboard.press('Escape');
-  checked.push('Opted-in original survived Close, reopened from IndexedDB and was removed when retention was disabled.');
+  checked.push('History clears active filters and opens the retained file directly. The source picker also reopens it, and disabling retention removes it.');
 
   if (modelPath) {
     await page.setViewportSize({width:1440,height:1000});
@@ -261,7 +321,7 @@ try {
     await page.waitForFunction(() => document.querySelector('video')?.paused);
     await page.getByRole('button',{name:'Open navigation'}).click();
     await page.getByRole('link',{name:'History',exact:true}).click();
-    const observation = page.locator('.vg-history-row').filter({hasText:'Sample · A40 motorway'});
+    const observation = page.locator('.vg-history-row').filter({hasText:'Sample · A40 motorway'}).first();
     await observation.waitFor();
     assert.ok((await observation.textContent()).includes('Built-in sample'));
     checked.push('Licensed A40 sample produced real YOLO11s tracks and nonempty canvas pixels in composite fullscreen.');
@@ -280,6 +340,21 @@ try {
   await screenshot('mobile-incidents');
 
   await open('/app/reports', 'Reports');
+  const reportSession = page.getByLabel('Session', {exact:true});
+  const sessionId = await reportSession.locator('option').nth(1).getAttribute('value');
+  assert.ok(sessionId);
+  await reportSession.selectOption(sessionId);
+  await page.waitForURL(url => url.searchParams.get('session') === sessionId);
+  await page.goBack();
+  await page.waitForFunction(() => document.querySelector('#report-session')?.value === '');
+  assert.equal(await reportSession.inputValue(), '');
+  await reportSession.selectOption(sessionId);
+  await page.getByRole('button',{name:'Clear filters',exact:true}).click();
+  await page.waitForURL(url => !url.searchParams.has('session'));
+  await page.waitForFunction(() => document.querySelector('#report-session')?.value === '');
+  assert.equal(await reportSession.inputValue(), '');
+  assert.equal(new URL(page.url()).searchParams.has('session'), false);
+  checked.push('Report scope follows session URLs and browser navigation, and can be reset in one action.');
   const exportReady = page.waitForEvent('download');
   await page.getByRole('radio',{name:/Incident-review CSV/}).check();
   await page.getByRole('button',{name:'Download report'}).click();

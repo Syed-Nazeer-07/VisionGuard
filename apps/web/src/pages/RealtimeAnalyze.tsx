@@ -98,6 +98,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
   const inputRef = useRef<HTMLInputElement>(null);
   const urlRef = useRef<string | null>(null);
   const restoreTimeRef = useRef(0);
+  const pendingRecordingPlaybackRef = useRef(false);
   const uploadGenerationRef = useRef(0);
   const activeRef = useRef(active);
   activeRef.current = active;
@@ -519,6 +520,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
     setAnalyzedFrames(0);
     setDetectionCount(null);
     setInferenceMs(null);
+    pendingRecordingPlaybackRef.current = true;
     setUrl(nextUrl);
     const account = useAuthStore.getState().user?.id;
     if (account) {
@@ -863,7 +865,8 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
       setPosition(0);
       setAnalyzedFrames(0);
       setDetectionCount(null);
-        setUrl(videoUrl);
+      pendingRecordingPlaybackRef.current = true;
+      setUrl(videoUrl);
       activeRunRef.current = 'b2:' + crypto.randomUUID();
       activityLedger.begin(ownerId, activeRunRef.current, data.filename, 'uploaded-video');
     })().catch(error => {
@@ -1165,6 +1168,15 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
     }, 2_000);
     return () => window.clearInterval(timer);
   }, [tabCaptureActive, webcamActive, active]);
+
+  useEffect(() => {
+    if (!active || capture || !url || !readyVideo || !pendingRecordingPlaybackRef.current) return;
+    if (detector !== 'ready' && detector !== 'error') return;
+    // Hold the opening frame through startup so short recordings reach the
+    // detector from the beginning. The player also supports manual playback.
+    pendingRecordingPlaybackRef.current = false;
+    void videoRef.current?.play().catch(() => { /* The Play control remains available. */ });
+  }, [active, capture, url, readyVideo, detector]);
 
   useEffect(() => {
     if (active) {
@@ -1720,7 +1732,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
               <video key={tabCaptureActive ? 'shared-browser-tab' : webcamActive ? 'browser-camera' : 'uploaded-file'}
                 ref={videoRef} src={tabCaptureActive || webcamActive ? undefined : url}
                 crossOrigin={cloudPlaybackActive ? 'anonymous' : undefined}
-                autoPlay muted playsInline preload="auto"
+                autoPlay={Boolean(capture)} muted playsInline preload="auto"
                 className="h-full w-full object-contain"
                 onLoadedMetadata={event => {
                   setDuration(event.currentTarget.duration);
@@ -1744,6 +1756,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
                 }}
                 onRateChange={event => syncReviewRate(event.currentTarget.playbackRate)}
                 onPlay={() => {
+                  pendingRecordingPlaybackRef.current = false;
                   setPlaying(true);
                   startDetector();
                 }}
@@ -1801,7 +1814,8 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
                   ) : webcamActive ? (
                     streamHealth === 'playing' ? 'CAMERA LIVE' :
                     streamHealth === 'buffering' ? 'CAMERA BUFFERING' : 'STARTING CAMERA'
-                  ) : readyVideo ? (playing ? 'PLAYING VIDEO' : 'PAUSED') : 'OPENING VIDEO'}
+                  ) : readyVideo ? (playing ? 'PLAYING VIDEO' :
+                    detector === 'downloading' || detector === 'initializing' ? 'PREPARING DETECTION' : 'PAUSED') : 'OPENING VIDEO'}
                 </span>
               </div>
               {showTelemetry && <div className="vg-player-telemetry" aria-label="Fullscreen observations">

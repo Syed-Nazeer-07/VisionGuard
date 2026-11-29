@@ -20,14 +20,12 @@ describe('VisionGuard public landing experience', () => {
     expect(html).toContain('id="workflow"');
   });
 
-  it('shows a full-color traffic illustration and concise feature strip without old stage controls', () => {
+  it('uses the licensed detection preview under the traffic hero', () => {
     const html = renderLanding();
     expect(html).toContain('/signin_hero.jpg');
-    expect(html).toContain('/traffic_flow_analysis.jpg');
-    expect(html).toContain('Illustrative traffic scene');
-    expect(html).toContain('vgn-feature-strip');
-    expect(html).not.toContain('vgn-stage-tab');
-    expect(html).not.toContain('/imagery/motorway-recording-frame.webp');
+    expect(html).toContain('/imagery/motorway-detections.webp');
+    expect(html).toContain('aria-controls="vgn-detection-preview"');
+    expect(html).not.toContain('/traffic_flow_analysis.jpg');
   });
 
   it('never displays a fake live dashboard, sample video player, or fabricated metrics', () => {

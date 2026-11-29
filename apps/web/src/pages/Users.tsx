@@ -1,5 +1,5 @@
 import { Modal } from '../components/ui/Modal';
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { 
   Search, Plus, Users as UsersIcon, Shield,
   Edit2, Ban, ShieldCheck, Activity, Eye, 
@@ -26,6 +26,7 @@ export function Users() {
   const [users, setUsers] = useState<any[]>([])
   const [auditLogs, setAuditLogs] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   
   // Drawer States
   const [isDrawerOpen, setIsDrawerOpen] = useState(false)
@@ -60,32 +61,32 @@ export function Users() {
     resolver: zodResolver(userSchema)
   })
 
-  useEffect(() => {
-    fetchData()
-    
-    // Subscribe to realtime updates for profiles
-    const channel = supabase.channel('users_management')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => fetchData())
-      .subscribe()
-      
-    return () => { channel.unsubscribe() }
-  }, [])
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       const [usersRes, logsRes] = await Promise.all([
         supabase.from('profiles').select('*').order('created_at', { ascending: false }),
         supabase.from('audit_logs').select('*, profiles(name, email)').order('timestamp', { ascending: false }).limit(50)
       ])
       
-      if (usersRes.data) setUsers(usersRes.data)
+      if (usersRes.error) throw usersRes.error
+      setUsers(usersRes.data ?? [])
+      setLoadError(false)
       if (logsRes.data) setAuditLogs(logsRes.data)
     } catch (err) {
+      setLoadError(true)
       console.warn('Error fetching users:', err)
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    void fetchData()
+    const channel = supabase.channel('users_management')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, fetchData)
+      .subscribe()
+    return () => { void channel.unsubscribe() }
+  }, [fetchData])
 
   // Filtered users list
   const filteredUsers = useMemo(() => {
@@ -265,11 +266,8 @@ export function Users() {
         <div>
           <div className="vg-admin-heading flex items-center gap-2.5">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">User Management</h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-              Role-Based Access Control
-            </span>
           </div>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-sm text-[var(--vg-subtext)] mt-1">
             Provision staff accounts, manage role assignments, and review security access permissions.
           </p>
         </div>
@@ -291,6 +289,13 @@ export function Users() {
           </button>
         </div>
       </div>
+
+      {loadError && <div className="vg-activity-alert">
+        <p role="alert">Could not load the user directory.</p>
+        <button className="vg-secondary mt-2" type="button" disabled={loading} onClick={() => {
+          setLoading(true); void fetchData();
+        }}>Retry user directory</button>
+      </div>}
 
       {/* Overview KPI Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -336,8 +341,8 @@ export function Users() {
         <div className="flex flex-wrap items-center gap-2.5 flex-1">
           <div className="vg-user-search relative min-w-0 basis-full sm:basis-[240px] max-w-sm flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input 
-              type="text" 
+            <input
+              type="search" aria-label="Search user directory"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               placeholder="Search by name, email, organization, or role..." 
@@ -346,6 +351,7 @@ export function Users() {
           </div>
 
           <select
+            aria-label="Filter users by role"
             value={roleFilter}
             onChange={e => setRoleFilter(e.target.value)}
             className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 outline-none hover:border-slate-300 focus:border-blue-500 cursor-pointer shadow-2xs"
@@ -358,6 +364,7 @@ export function Users() {
           </select>
 
           <select
+            aria-label="Filter users by status"
             value={statusFilter}
             onChange={e => setStatusFilter(e.target.value)}
             className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 outline-none hover:border-slate-300 focus:border-blue-500 cursor-pointer shadow-2xs"
@@ -392,7 +399,7 @@ export function Users() {
               <Loader2 className="w-8 h-8 animate-spin text-blue-600 mb-2" />
               <p className="text-xs font-medium text-slate-500">Loading user profiles from directory...</p>
             </div>
-          ) : filteredUsers.length === 0 ? (
+          ) : filteredUsers.length === 0 ? !loadError && (
             <div className="h-64 flex flex-col items-center justify-center text-slate-400 p-8 text-center">
               <UsersIcon className="w-10 h-10 opacity-30 mb-2" />
               <h3 className="text-sm font-bold text-slate-700">No Users Found</h3>
@@ -442,7 +449,7 @@ export function Users() {
                       <td className="px-5 py-3.5">
                         <span className={cn(
                           "inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider",
-                          u.role === 'Admin' ? "bg-indigo-100 text-indigo-800 border border-indigo-200" :
+                          u.role === 'Admin' ? "bg-[var(--vg-accent-surface)] text-[var(--vg-text)] border border-[var(--vg-border)]" :
                           u.role === 'Supervisor' ? "bg-purple-100 text-purple-800 border border-purple-200" :
                           u.role === 'Operator' ? "bg-blue-100 text-blue-800 border border-blue-200" :
                           "bg-slate-100 text-slate-700 border border-slate-200"

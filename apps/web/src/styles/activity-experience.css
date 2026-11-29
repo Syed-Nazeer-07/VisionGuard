@@ -35,6 +35,7 @@
 .vg-report-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .vg-report-dates > div { display: grid; gap: 5px; min-width: 0; }
 .vg-report-panel .vg-field { width: 100%; min-width: 0; }
+.vg-report-panel > .vg-secondary { justify-self: start; }
 .vg-report-types { display: grid; gap: 7px; margin-top: 7px; }
 .vg-report-types legend { margin-bottom: 8px; }
 .vg-report-types label { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 9px; border: 1px solid var(--vg-border); border-radius: 7px; padding: 9px 10px; cursor: pointer; }

@@ -30,8 +30,8 @@ export function ActivityReports() {
 
 function AccountReports({ ownerId }: { ownerId: string | null }) {
   const { records, loaded, error } = useActivityLedger(ownerId);
-  const [params] = useSearchParams();
-  const [session, setSession] = useState(params.get('session') ?? '');
+  const [params, setParams] = useSearchParams();
+  const session = params.get('session') ?? '';
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [format, setFormat] = useState<Format>('executive');
@@ -43,6 +43,14 @@ function AccountReports({ ownerId }: { ownerId: string | null }) {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const scope = [session ? 'Selected session' : 'Saved sessions', start ? 'from ' + start : '', end ? 'through ' + end : ''].filter(Boolean).join(' ');
   const formatLabel = formats.find(item => item.id === format)?.label;
+
+  function selectSession(id: string) {
+    if (id === session) return;
+    const next = new URLSearchParams(params);
+    if (id) next.set('session', id);
+    else next.delete('session');
+    setParams(next);
+  }
 
   async function download() {
     if (busy || invalidRange || !loaded || !filtered.length) return;
@@ -69,17 +77,22 @@ function AccountReports({ ownerId }: { ownerId: string | null }) {
       <section className="vg-panel vg-report-panel" aria-labelledby="report-setup">
         <h2 id="report-setup">Configure report</h2>
         <label htmlFor="report-session">Session</label>
-        <select id="report-session" className="vg-field" value={session} onChange={event => setSession(event.target.value)}>
+        <select id="report-session" className="vg-field" value={session} onChange={event => selectSession(event.target.value)}>
           <option value="">All saved sessions</option>
           {session && !records.some(run => run.id === session) && <option value={session}>Selected session unavailable</option>}
           {records.map(run => <option key={run.id} value={run.id}>{run.sourceName} · {new Date(run.createdAt).toLocaleDateString()}</option>)}
         </select>
         <div className="vg-report-dates">
           <div><label htmlFor="report-start">From date</label><input className="vg-field" type="date" id="report-start" value={start} onChange={event => setStart(event.target.value)}/></div>
-          <div><label htmlFor="report-end">Through date</label><input className="vg-field" type="date" id="report-end" value={end} onChange={event => setEnd(event.target.value)}/></div>
+          <div><label htmlFor="report-end">Through date</label><input className="vg-field" type="date" id="report-end" value={end}
+            aria-invalid={invalidRange || undefined} aria-describedby={invalidRange ? 'report-range-error' : undefined}
+            onChange={event => setEnd(event.target.value)}/></div>
         </div>
         <p className="vg-section-subtitle">Filters use session start dates in {timezone}.</p>
-        {invalidRange && <p className="vg-activity-alert" role="alert">Choose an end date on or after the start date.</p>}
+        {invalidRange && <p className="vg-activity-alert" id="report-range-error" role="alert">Choose an end date on or after the start date.</p>}
+        {(session || start || end) && <button className="vg-secondary" type="button" onClick={() => {
+          selectSession(''); setStart(''); setEnd('');
+        }}>Clear filters</button>}
         <fieldset className="vg-report-types"><legend>Report type</legend>
           {formats.map(({ id, label, help, icon: Icon }) => <label key={id}>
             <input type="radio" name="report-type" value={id} checked={format === id} onChange={() => { setNotice(''); setFormat(id); }}/>
@@ -90,7 +103,7 @@ function AccountReports({ ownerId }: { ownerId: string | null }) {
       <section className="vg-panel vg-report-panel" aria-labelledby="report-included">
         <h2 id="report-included">In this report</h2>
         <p className="vg-section-subtitle">{formatLabel}</p>
-        {!loaded ? <p role="status">Loading saved sessions…</p> : !filtered.length ? <div className="vg-report-empty">
+        {!loaded ? <p role="status">Loading saved sessions…</p> : invalidRange ? null : !filtered.length ? <div className="vg-report-empty">
           <strong>{records.length ? 'No sessions match this scope.' : 'No saved sessions yet.'}</strong>
           <p>{records.length ? 'Change the session or date range.' : 'Run an analysis to create a report.'}</p>
           {!records.length && <Link to="/app/analyze">Start an analysis</Link>}
