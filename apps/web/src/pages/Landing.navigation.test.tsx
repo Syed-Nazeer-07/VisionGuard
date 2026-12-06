@@ -50,11 +50,12 @@ function expectNativeRouteClick(selector: string, destination: string) {
 }
 
 describe('native browser navigation from the public landing page', () => {
-  it('uses a captured analysis frame with a working workspace entry link', () => {
+  it('keeps a single hero image and a working workspace entry link', () => {
     const { host, dispose } = mountLanding();
     try {
-      expect(host.querySelector('.vgn-stage-image img')?.getAttribute('src')).toBe('/traffic_flow_analysis.jpg');
-      expect(host.querySelector('.vgn-stage-image figcaption')?.textContent).toBe('Illustrative traffic scene');
+      expect(host.querySelector('.vgn-hero-demo img')?.getAttribute('src')).toBe('/signin_hero.jpg');
+      expect(host.querySelectorAll('main img')).toHaveLength(1);
+      expect(host.querySelector('#platform img')).toBeNull();
       expect(host.querySelector('#platform a[href="/register"]')).not.toBeNull();
       expect(host.querySelectorAll('.vgn-feature-strip > div')).toHaveLength(3);
       expect(host.querySelector('.vgn-stage-tab')).toBeNull();

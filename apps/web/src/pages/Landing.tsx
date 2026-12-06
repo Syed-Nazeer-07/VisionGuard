@@ -115,20 +115,17 @@ export function Landing() {
       </section>
 
       <section className="vgn-section vgn-shell vgn-reveal" id="platform">
-        <div className="vgn-product-heading">
-          <div><p className="vgn-kicker">The detector</p><h2>See beyond the footage.</h2></div>
-          <a href="/register" className="vgn-text-action">Open the workspace <ArrowRight size={16}/></a>
-        </div>
         <div className="vgn-product-showcase">
-          <div className="vgn-preview-bar"><span><ScanLine size={16}/> Vehicle tracking</span><span>Traffic analysis</span></div>
-          <figure className="vgn-stage-image">
-            <img src="/traffic_flow_analysis.jpg" alt="Elevated view of multilane urban highway traffic with cars, trucks and buses" loading="lazy" decoding="async"/>
-            <figcaption>Illustrative traffic scene</figcaption>
-          </figure>
-          <div className="vgn-feature-strip">
-            <div><span className="vgn-feature-index">01</span><h3>Detect</h3><p>Identify vehicles in recorded footage.</p></div>
-            <div><span className="vgn-feature-index">02</span><h3>Track</h3><p>Follow movement across frames.</p></div>
-            <div><span className="vgn-feature-index">03</span><h3>Review</h3><p>Revisit sessions and export findings.</p></div>
+          <div className="vgn-product-heading">
+            <p className="vgn-kicker">The workspace</p>
+            <h2>From moving traffic to usable evidence.</h2>
+            <p>Go beyond watching a recording. Inspect vehicle activity, understand movement and keep a record of your observations in one place.</p>
+            <a href="/register" className="vgn-text-action">Open the workspace <ArrowRight size={16}/></a>
+          </div>
+          <div className="vgn-feature-strip" aria-label="Analysis capabilities">
+            <div><span className="vgn-feature-index">01</span><ScanLine size={25} strokeWidth={1.5} aria-hidden="true"/><div><h3>Vehicle detection</h3><p>Identify vehicle classes in the footage.</p></div></div>
+            <div><span className="vgn-feature-index">02</span><History size={25} strokeWidth={1.5} aria-hidden="true"/><div><h3>Movement tracking</h3><p>Follow vehicle tracks across consecutive frames.</p></div></div>
+            <div><span className="vgn-feature-index">03</span><FileText size={25} strokeWidth={1.5} aria-hidden="true"/><div><h3>Structured findings</h3><p>Keep session summaries and export observations for further review.</p></div></div>
           </div>
         </div>
       </section>
