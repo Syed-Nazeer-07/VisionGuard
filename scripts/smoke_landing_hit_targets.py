@@ -202,7 +202,10 @@ def check_responsive_geometry(driver, width: int, height: int):
         photo = driver.execute_script("""
             const img = document.querySelector('.vg-auth-photo img');
             const r = img.getBoundingClientRect();
+            const panel = document.querySelector('.vg-auth-showcase').getBoundingClientRect();
             return { width:r.width, height:r.height, fit:getComputedStyle(img).objectFit,
+                     panelWidth:panel.width, panelHeight:panel.height,
+                     offsetX:r.left-panel.left, offsetY:r.top-panel.top,
                      visible:!!img.getClientRects().length };
         """)
         if width > 850:
@@ -211,8 +214,10 @@ def check_responsive_geometry(driver, width: int, height: int):
                 return img.complete && img.naturalWidth === 1376 && img.naturalHeight === 768;
             """))
             assert photo["visible"] and photo["width"] > 0 and photo["height"] > 0, photo
-            assert photo["width"] <= 1377 and photo["height"] <= 769, photo
-            assert photo["fit"] == "contain", photo
+            assert abs(photo["width"] - photo["panelWidth"]) <= 1, photo
+            assert abs(photo["height"] - photo["panelHeight"]) <= 1, photo
+            assert abs(photo["offsetX"]) <= 1 and abs(photo["offsetY"]) <= 1, photo
+            assert photo["fit"] == "cover", photo
         else:
             assert not photo["visible"], photo
 
