@@ -13,3 +13,13 @@ export function startupTimeoutMs(stage: StartupStage): number {
 export function shouldRetryStartupOnWasm(stage: StartupStage, alreadyUsingWasm: boolean): boolean {
   return stage === 'initializing' && !alreadyUsingWasm;
 }
+
+/** Recovery is an error action, not part of the normal loading experience. */
+export function shouldShowDetectorRetry(state: 'idle' | StartupStage | 'ready' | 'error', hasSource: boolean): boolean {
+  return hasSource && state === 'error';
+}
+
+/** Keep CPU recovery available after a running GPU detector fails. */
+export function shouldUseWasmOnRetry(lastProvider: string, alreadyUsingWasm: boolean): boolean {
+  return alreadyUsingWasm || lastProvider === 'webgpu' || lastProvider === 'wasm';
+}

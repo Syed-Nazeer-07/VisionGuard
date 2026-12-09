@@ -199,6 +199,22 @@ def check_responsive_geometry(driver, width: int, height: int):
         assert layout["formRight"] <= width + 2, (
             "Authentication form exceeds viewport:", route, layout
         )
+        photo = driver.execute_script("""
+            const img = document.querySelector('.vg-auth-photo img');
+            const r = img.getBoundingClientRect();
+            return { width:r.width, height:r.height, fit:getComputedStyle(img).objectFit,
+                     visible:!!img.getClientRects().length };
+        """)
+        if width > 850:
+            WebDriverWait(driver, 10).until(lambda d: d.execute_script("""
+                const img = document.querySelector('.vg-auth-photo img');
+                return img.complete && img.naturalWidth === 1376 && img.naturalHeight === 768;
+            """))
+            assert photo["visible"] and photo["width"] > 0 and photo["height"] > 0, photo
+            assert photo["width"] <= 1377 and photo["height"] <= 769, photo
+            assert photo["fit"] == "contain", photo
+        else:
+            assert not photo["visible"], photo
 
 
 

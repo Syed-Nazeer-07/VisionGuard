@@ -22,7 +22,7 @@ import { activityLedger } from '../services/activityLedger';
 import { fastestVisibleEstimate } from '../services/analysisMetrics';
 import { captureInferenceBitmap } from '../services/frameCapture';
 import { analysisPaintIntervalMs, shouldPaintAnalysisFrame } from '../services/frameBudget';
-import { startupTimeoutMs, shouldRetryStartupOnWasm } from '../services/detectorStartupPolicy';
+import { startupTimeoutMs, shouldRetryStartupOnWasm, shouldUseWasmOnRetry, shouldShowDetectorRetry } from '../services/detectorStartupPolicy';
 import { appendQualityFrame, appendQualityInference, serializeQualityTrace, type QualityFrame, type QualityInference } from '../services/qualityTrace';
 import { AutomaticIncidentDetector } from '../services/automaticIncidentDetector';
 import { resolveDeployedModelUrl } from '../services/modelUrl';
@@ -257,6 +257,8 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
     setModelProgress(null);
     setModelCacheHit(false);
     setUsingCpuFallback(recoverWithWasmRef.current);
+    setProvider('');
+    setFallbackReason('');
     setError('');
     let worker: Worker;
     try {
@@ -286,7 +288,6 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         initTimeoutRef.current = null;
         if (shouldRetryStartupOnWasm(stage, recoverWithWasmRef.current)) {
           recoverWithWasmRef.current = true;
-          setError('WebGPU initialization was unresponsive. Retrying with CPU/WASM.');
           restartDetectorRef.current();
           return;
         }
@@ -482,14 +483,11 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
   }, [clearInFlight]);
   restartDetectorRef.current = startDetector;
 
-  const retryDetectorOnCpu = () => {
-    if (initTimeoutRef.current !== null) clearTimeout(initTimeoutRef.current);
-    initTimeoutRef.current = null;
-    workerRef.current?.terminate();
-    workerRef.current = null;
-    readyRef.current = false;
-    clearInFlight();
-    recoverWithWasmRef.current = true;
+  const retryDetector = () => {
+    // Never interrupt an active download or initialization. If a running
+    // GPU detector failed, retry on CPU without a separate provider control.
+    if (detector !== 'error' || workerRef.current) return;
+    recoverWithWasmRef.current = shouldUseWasmOnRetry(provider, recoverWithWasmRef.current);
     startDetector();
   };
 
@@ -1706,8 +1704,8 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
                 ? 'Downloading YOLO11s ' + (modelProgress.receivedBytes / 1048576).toFixed(1) + ' MB' +
                   (modelProgress.totalBytes ? ' / ' + (modelProgress.totalBytes / 1048576).toFixed(1) + ' MB' : '')
                 : 'Connecting to YOLO11s model…') :
-              detector === 'initializing' ? (modelCacheHit ? 'Initializing cached YOLO11s…' :
-                usingCpuFallback ? 'Initializing YOLO11s on CPU…' : 'Initializing YOLO11s with GPU…') :
+              detector === 'initializing' ? (usingCpuFallback ? 'Initializing YOLO11s on CPU…' :
+                modelCacheHit ? 'Initializing cached YOLO11s…' : 'Initializing YOLO11s…') :
               detector === 'error' ? 'Detector unavailable' : 'Awaiting inference'}
           </span>
         </div>
@@ -1823,10 +1821,9 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
             </div>
           )}
         </CompositePlayer>
-        {(detector === 'downloading' || detector === 'initializing' || detector === 'error') && url &&
+        {shouldShowDetectorRetry(detector, Boolean(url)) &&
           <div className="vg-analysis-recovery-actions">
-            {detector === 'error' && <button type="button" onClick={startDetector} className="vg-secondary"><RefreshCw size={14}/> Retry detector</button>}
-            <button type="button" onClick={retryDetectorOnCpu} className="vg-secondary"><RefreshCw size={14}/> Use CPU fallback</button>
+            <button type="button" onClick={retryDetector} className="vg-secondary"><RefreshCw size={14}/> Retry detector</button>
           </div>}
         {sampleActive && <p className="vg-sample-credit">Sample footage by Kathinka Engels · <a href="https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm">CC BY 4.0</a></p>}
       </section>
