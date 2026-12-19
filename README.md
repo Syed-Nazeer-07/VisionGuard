@@ -1,33 +1,45 @@
 <div align="center">
   <img src="apps/web/public/brand-mark.svg" width="72" alt="VisionGuard logo" />
+
   <h1>VisionGuard</h1>
-  <p><strong>Browser-first traffic video intelligence.</strong></p>
-  <p>Detect vehicles, track movement, review observations and export findings from a single workspace.</p>
-  <p><a href="https://visionguard.syednazeerofficial2007.workers.dev/">Live application</a> · <a href="#getting-started">Quick start</a> · <a href="docs/README.md">Documentation</a></p>
-  <a href="https://github.com/Syed-Nazeer-07/VisionGuard/actions/workflows/ci.yml"><img src="https://github.com/Syed-Nazeer-07/VisionGuard/actions/workflows/ci.yml/badge.svg?branch=main" alt="Main branch CI" /></a>
+  <p><strong>Traffic video analysis, directly in the browser.</strong></p>
+  <p>Inspect recordings, track vehicles across frames, and turn observations into reviewable session records.</p>
+  <p><a href="https://visionguard.syednazeerofficial2007.workers.dev/">Live application</a> &nbsp;·&nbsp; <a href="#getting-started">Quick start</a> &nbsp;·&nbsp; <a href="docs/README.md">Documentation</a></p>
+  <p><sub>React · TypeScript · YOLO11s · ONNX Runtime Web · Supabase</sub></p>
+  <a href="https://github.com/Syed-Nazeer-07/VisionGuard/actions/workflows/ci.yml"><img alt="Main branch CI" src="https://github.com/Syed-Nazeer-07/VisionGuard/actions/workflows/ci.yml/badge.svg?branch=main" /></a>
 </div>
 
-## Overview
+---
 
-VisionGuard is a computer-vision application for examining traffic footage in a browser. Its YOLO11s ONNX detector runs in a dedicated web worker, with optical tracking maintaining session-level vehicle IDs across frames. Local-first analysis records power the history, analytics, incident review and reporting tools.
+## What VisionGuard does
 
-Unlike a conventional server-based inference pipeline, VisionGuard processes video locally using WebGPU or a supported WASM fallback. No persistent Python inference server is required.
+VisionGuard is a browser-first computer vision workspace for examining authorized traffic footage. A YOLO11s ONNX detector runs in a dedicated web worker; optical tracking maintains session-level vehicle IDs between detector observations. The interface brings video playback, overlays, incident review and reporting together without requiring a persistent Python inference server.
 
-**Status:** Functional core workflow / release candidate. Real-world accuracy and optional cloud integrations require environment-specific validation.
+| Analyze | Review | Report |
+| --- | --- | --- |
+| Local video, camera or a permission-granted browser tab | Track observations, flag incidents and review candidates | Explore session history and export PDF or CSV findings |
+
+> [!IMPORTANT]
+> VisionGuard is a functional release candidate, not a validated traffic enforcement system. Preliminary [footage evaluations](docs/VISIONGUARD_OVERHAUL_QA.md) found substantial missed detections and localization errors. Speed estimates and review flags are not verified road speeds or confirmed offences.
 
 ## Capabilities
 
 | Area | Functionality |
 | --- | --- |
-| Video sources | Local recordings, authorized camera input and permission-granted browser-tab capture |
-| Live analysis | Vehicle classification, tracking overlays, playback controls, seeking, playback speed and composite fullscreen |
+| Video analysis | Vehicle classification, tracking overlays, seeking, playback speed and composite fullscreen |
 | Analytics | Session history, repeatedly observed track IDs, class distribution and recorded observations |
 | Incident review | Automatic review candidates, manual flags and reviewed/dismissed/reopened states |
 | Reports | Session and vehicle PDF/CSV exports; incident-review CSV |
 | Data controls | Account-scoped local metadata, optional cloud synchronization and explicit original-video retention |
-| Interface | Responsive navigation, light/dark/system appearance and account settings |
+| Workspace | Responsive navigation, light/dark/system appearance and account settings |
 
-VisionGuard analyzes one source at a time. It does not scrape streams or download YouTube videos. Browser-tab capture requires user consent.
+VisionGuard analyzes one source at a time. It does not scrape streams or download YouTube videos. Tab capture requires user consent.
+
+## Engineering highlights
+
+- **Browser-side inference:** WebGPU where supported, with a WASM fallback; detection does not require uploading original footage.
+- **Runtime separation:** video playback, inference, tracking and persistent session data have independent responsibilities.
+- **Local-first records:** IndexedDB stores analysis metadata; Supabase synchronization and original-video storage are optional.
 
 ## Architecture
 
