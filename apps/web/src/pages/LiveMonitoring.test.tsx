@@ -37,7 +37,11 @@ describe('live monitoring dashboard', () => {
       click('Feed lost');
       expect(host.querySelectorAll('.state-live')).toHaveLength(3);
       expect(host.querySelectorAll('.state-connecting')).toHaveLength(1);
-      // A different vetted source is attempted once; another failure is explicit.
+      // Try at most two different vetted alternatives, never retry an exhausted source.
+      const firstAlternate = host.querySelector('[data-player]')?.getAttribute('data-player');
+      click('Feed lost');
+      expect(host.querySelectorAll('.state-connecting')).toHaveLength(1);
+      expect(host.querySelector('[data-player]')?.getAttribute('data-player')).not.toBe(firstAlternate);
       click('Feed lost');
       expect(host.querySelectorAll('.state-offline')).toHaveLength(1);
       click('Reconnect');

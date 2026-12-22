@@ -7,7 +7,7 @@ Open **Live monitoring** in the signed-in workspace (/app/monitor). Four muted H
 - Each camera has one continuous live video with a transparent detection overlay, rather than separate live and sampled-frame modes. The detector returns both real vehicle detections and confirmed tracker IDs. Unconfirmed detections have a class and confidence but no persistent ID.
 - At most one model inference is in flight. A bounded, approximately 10 Hz grayscale history lets a returned detection follow the actual consecutive decoded frames using conservative pixel-feature matching. Boxes expire without matching pixels, after two seconds without new AI evidence, on a discontinuity, or when the feed stops. This does not imply full-frame-rate neural inference.
 - Video displays its full aspect ratio and actual source resolution. Per-camera counts, vehicle classes, latency and sample rate describe the most recent inference, not cumulative traffic volume or speed.
-- Brief HLS fragment-boundary pauses no longer clear the analysis or hide the entire picture. If frames stop advancing, the player attempts live-edge recovery and one reconnect. On terminal failure, the slot attempts one different vetted source automatically, if available. A selector allows manual switching without duplicating a selected camera. Other channels remain independent. Source outages and AI failures are visible; there are no simulated detections or loops labeled live.
+- Brief HLS fragment-boundary pauses no longer clear the analysis or hide the entire picture. If frames stop advancing, the player attempts live-edge recovery and one reconnect. On terminal failure, the slot attempts up to two different vetted sources automatically, if available. A selector allows manual switching without duplicating a selected camera. Other channels remain independent. Source outages and AI failures are visible; there are no simulated detections or loops labeled live.
 
 ## Sources and permission
 
@@ -19,12 +19,12 @@ The following public HLS master/media/segment chains were checked on December 22
 
 | Default camera | Catalog | Decoded resolution | Vehicles detected in sample | Media sequence |
 | --- | --- | --- | --- | --- |
-| SR-57 at Ball Road, Anaheim | [Caltrans D12](https://cwwp2.dot.ca.gov/data/d12/cctv/cctvStatusD12.json) | 1280×720 | 1 | 32907 → 32909 |
+| I-5 south of I-8, San Diego | [Caltrans D11](https://cwwp2.dot.ca.gov/data/d11/cctv/cctvStatusD11.json) | 640×480 | 1 | 24797 → 24799 |
 | SR-22 at Fairview, Garden Grove | [Caltrans D12](https://cwwp2.dot.ca.gov/data/d12/cctv/cctvStatusD12.json) | 768×432 | 10 | 57991 → 57993 |
 | SR-55 at Del Mar Avenue, Costa Mesa | [Caltrans D12](https://cwwp2.dot.ca.gov/data/d12/cctv/cctvStatusD12.json) | 768×432 | 4 | 32924 → 32926 |
 | I-5 at Broadway, Santa Ana | [Caltrans D12](https://cwwp2.dot.ca.gov/data/d12/cctv/cctvStatusD12.json) | 768×432 | 6 | 32923 → 32925 |
 
-Additional vetted sources: I-235 at 5th Avenue (480×270, 8 detections), I-380 at H Avenue (480×270, 4 detections), I-35/80 at Hickman Road (480×270, 3), I-80 at 60th Street (480×270, 2) and I-235 west of downtown (480×270, 1). Unavailable candidates and poorly positioned views were excluded. Iowa provided daytime views while California was still predawn; neither guarantees daylight, a fixed camera position or continuous operation. The Iowa short live playlist window caused buffering in a slow test transport, so all four defaults use the more stable Caltrans views; Iowa remains available as a selectable daylight alternative and fallback. No API keys or new paid services are required.
+Additional vetted sources: SR-57 at Ball Road (1280×720, 1 detection; moved to reserve after browser buffering), I-235 at 5th Avenue (480×270, 8 detections), I-380 at H Avenue (480×270, 4 detections), I-35/80 at Hickman Road (480×270, 3), I-80 at 60th Street (480×270, 2) and I-235 west of downtown (480×270, 1). Unavailable candidates and poorly positioned views were excluded. Iowa provided daytime views while California was still predawn; neither guarantees daylight, a fixed camera position or continuous operation. The Iowa short live playlist window caused buffering in a slow test transport, so all four defaults use the more stable Caltrans views; Iowa remains available as a selectable daylight alternative and fallback. No API keys or new paid services are required.
 
 For a small manual health check, use `python3 scripts/probe-monitor-streams.py` (curl and FFmpeg). Do not automate bulk polling. The conditions require attribution, respect for third-party rights, and availability protection; use for traffic information and research rather than identifying individuals or enforcement. Contact agencies before scaling or broader redistribution.
 

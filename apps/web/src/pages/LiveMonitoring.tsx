@@ -43,7 +43,7 @@ export function MonitoringWorkspace() {
   const running = requested && visible;
   const [sources, setSources] = useState(() => [...MONITOR_SOURCES]);
   const sourceRef = useRef(sources);
-  const triedAlternate = useRef(MONITOR_SOURCES.map(() => false));
+  const triedSources = useRef(MONITOR_SOURCES.map(() => new Set<string>()));
   const [enabled, setEnabled] = useState(MONITOR_SOURCES.map(() => true));
   const [attempts, setAttempts] = useState(MONITOR_SOURCES.map(() => 0));
   const [tiles, setTiles] = useState(makeTiles);
@@ -85,7 +85,7 @@ export function MonitoringWorkspace() {
   }
 
   function startAll() {
-    triedAlternate.current.fill(false);
+    triedSources.current.forEach(set => set.clear());
     slots.current.forEach((_, i) => resetSlot(i, 'connecting'));
     setEnabled(MONITOR_SOURCES.map(() => true));
     setAttempts(current => current.map(n => n + 1));
@@ -93,7 +93,7 @@ export function MonitoringWorkspace() {
   }
 
   function retry(i: number) {
-    triedAlternate.current[i] = false;
+    triedSources.current[i].clear();
     resetSlot(i, 'connecting');
     setEnabled(current => current.map((value, n) => n === i ? true : value));
     setAttempts(current => current.map((value, n) => n === i ? value + 1 : value));
@@ -108,7 +108,8 @@ export function MonitoringWorkspace() {
     const current = sourceRef.current;
     const source = availableMonitorSources(current, i).find(candidate => candidate.id === id);
     if (!source || current[i].id === source.id) return;
-    triedAlternate.current[i] = fallback;
+    if (fallback) triedSources.current[i].add(current[i].id);
+    else triedSources.current[i].clear();
     resetSlot(i, 'connecting');
     const next = current.map((item,n) => n === i ? source : item);
     sourceRef.current = next;
@@ -118,9 +119,9 @@ export function MonitoringWorkspace() {
   }
 
   function feedStatus(i: number, event: FeedEvent) {
-    if (event.status === 'offline' && !triedAlternate.current[i]) {
+    if (event.status === 'offline' && triedSources.current[i].size < 2) {
       const current = sourceRef.current;
-      const alternatives = availableMonitorSources(current, i).filter(s => s.id !== current[i].id);
+      const alternatives = availableMonitorSources(current, i).filter(s => s.id !== current[i].id && !triedSources.current[i].has(s.id));
       const next = alternatives.find(s => s.provider === 'Caltrans') ?? alternatives[0];
       if (next) { changeSource(i, next.id, true); return; }
     }

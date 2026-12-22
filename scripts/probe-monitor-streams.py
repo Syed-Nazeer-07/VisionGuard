@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import urljoin
 
 SOURCES = {
-    "CA-57": "https://wzmedia.dot.ca.gov/D12/NB57Ball.stream/playlist.m3u8",
+    "CA-11": "https://wzmedia.dot.ca.gov/D11/C008_NB_5_JSO_Rte_8.stream/playlist.m3u8",
     "CA-22": "https://wzmedia.dot.ca.gov/D12/EB22GARDENGROVEBLVD.stream/playlist.m3u8",
     "CA-55": "https://wzmedia.dot.ca.gov/D12/SB55DELMAR.stream/playlist.m3u8",
     "CA-5": "https://wzmedia.dot.ca.gov/D12/SB5Broadway.stream/playlist.m3u8",
