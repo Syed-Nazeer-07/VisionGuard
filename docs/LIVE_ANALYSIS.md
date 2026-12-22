@@ -66,7 +66,7 @@ continue after its sharing permission is revoked.
 
 ## Limitations
 
-- One camera/video source at a time; no multi-camera recording or grid.
+- Live analysis remains single-source. For four simultaneous public feeds, use the separate [Live monitoring workspace](LIVE_MONITORING.md); neither workflow records public-camera footage.
 - Screen-capture availability, frame rate, video decoding, and background
   throttling depend on browser and device. A paused or unavailable
   YouTube stream may produce no new detections. Live inference results

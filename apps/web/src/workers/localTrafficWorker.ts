@@ -3,9 +3,7 @@ import {
   decodeTrafficVehicles, matchesYoloTensor, trafficLetterbox,
   YOLO_INPUT_SHAPE, YOLO_INPUT_SIZE, YOLO_OUTPUT_SHAPE
 } from '../pipeline/detector/liveVehicles';
-import { ByteTracker } from '../pipeline/tracker/bytetrack';
-import { calculateMotion, type LiveTrack } from '../pipeline/tracker/liveProjection';
-import { TwoWheelerAssociator } from '../pipeline/tracker/twoWheelerAssociator';
+import { TrafficTrackingChannels } from './trafficTrackingChannels';
 import { disposeInferenceResources } from '../services/inferenceResources';
 import type { DetectorEvent, DetectorFrame, DetectorRequest } from '../pipeline/worker/detectorProtocol';
 import { openTrafficSession } from './trafficInferenceSession';
@@ -13,14 +11,7 @@ import { openTrafficSession } from './trafficInferenceSession';
 let runtime: Awaited<ReturnType<typeof openTrafficSession>> | null = null;
 let initializing = false;
 let working = false;
-let epoch = 0;
-const tracker = new ByteTracker();
-const twoWheelers = new TwoWheelerAssociator();
-tracker.trackThreshold = 0.45;
-tracker.maxTimeLost = 3;
-const observations = new Map<number, {
-  x: number; y: number; h: number; time: number; vx: number; vy: number
-}>();
+const tracking = new TrafficTrackingChannels();
 
 const SIZE = YOLO_INPUT_SIZE;
 let canvas: OffscreenCanvas | null = null;
@@ -99,7 +90,7 @@ async function handleFrame(message: DetectorFrame) {
     return;
   }
   working = true;
-  const thisEpoch = epoch;
+  const channel = tracking.get(message.streamId);
   const { session, provider } = runtime;
   const start = performance.now();
   let outputTensors: Awaited<ReturnType<InferenceSession['run']>> | null = null;
@@ -112,7 +103,7 @@ async function handleFrame(message: DetectorFrame) {
     const modelRunMs = performance.now() - modelStarted;
     const postprocessStarted = performance.now();
     const output = outputTensors;
-    if (thisEpoch !== epoch) {
+    if (!tracking.isCurrent(message.streamId, channel)) {
       send({
         type: 'skipped', requestId: message.requestId, generation: message.generation
       });
@@ -135,36 +126,10 @@ async function handleFrame(message: DetectorFrame) {
       });
       return;
     }
-    const motorTracks = twoWheelers.update(boxes, message.mediaTime);
-    const fourWheelBoxes = boxes.filter(box => box.classId !== 1 && box.classId !== 3);
-    // With slow WASM inference vehicles often move too far between detections
-    // for 2-hit confirmation. Display high-confidence NEW detections directly;
-    // continue assigning stable IDs once matching succeeds.
-    const observedTracks = tracker.update(fourWheelBoxes)
-      .filter(track => track.observationType === 'detection');
-    const tracks: LiveTrack[] = observedTracks.map(track => {
-      const previous = observations.get(track.trackId);
-      const velocity = calculateMotion(previous, track, message.mediaTime);
-      observations.set(track.trackId, {
-        x: track.x, y: track.y, h: track.h, time: message.mediaTime,
-        vx: velocity.vx, vy: velocity.vy
-      });
-      return {
-        id: track.trackId,
-        className: track.className,
-        classScores: track.classScores,
-        confidence: track.prob,
-        x: track.x, y: track.y, w: track.w, h: track.h,
-        vx: velocity.vx, vy: velocity.vy,
-        motionPxPerSec: velocity.motionPxPerSec
-      };
-    });
-    for (const [id, o] of observations) {
-      if (message.mediaTime - o.time > 2) observations.delete(id);
-    }
+    const tracks = channel.update(boxes, message.mediaTime);
     send({
       type: 'result', requestId: message.requestId, generation: message.generation,
-      mediaTime: message.mediaTime, tracks: [...tracks, ...motorTracks],
+      mediaTime: message.mediaTime, tracks,
       detectionCount: boxes.length,
       ...(message.diagnostics ? { detections: boxes } : {}),
       provider, preprocessMs, modelRunMs, postprocessMs: performance.now() - postprocessStarted,
@@ -190,10 +155,7 @@ async function handleFrame(message: DetectorFrame) {
 self.onmessage = (event: MessageEvent<DetectorRequest>) => {
   const message = event.data;
   if (message.type === 'reset') {
-    epoch += 1;
-    tracker.reset();
-    twoWheelers.reset();
-    observations.clear();
+    tracking.reset(message.streamId);
   } else if (message.type === 'init') {
     void initialize(message);
   } else {

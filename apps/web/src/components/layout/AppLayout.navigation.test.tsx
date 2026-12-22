@@ -84,6 +84,7 @@ it('keeps analysis in navigation and omits the redundant launcher and ordinary r
   const view = mount();
   try {
     expect(view.host.querySelector('a[aria-label="Live analysis"]')?.getAttribute('href')).toBe('/app/analyze');
+    expect(view.host.querySelector('a[aria-label="Live monitoring"]')?.getAttribute('href')).toBe('/app/monitor');
     expect(view.host.querySelector('.vg-product-topbar')?.textContent).not.toMatch(/Viewer|Analyze/);
     expect(view.host.querySelector('select[aria-label="Color theme"]')).not.toBeNull();
     expect(view.host.querySelector('a[aria-label="Overview"]')?.getAttribute('aria-current')).toBe('page');
