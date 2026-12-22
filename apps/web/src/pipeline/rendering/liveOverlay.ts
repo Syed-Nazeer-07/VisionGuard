@@ -37,8 +37,8 @@ export function paintLiveOverlay(
   context.clip();
   context.lineWidth = 2;
   for (const { track, x, y, w, h } of boxes) {
-    context.strokeStyle = track.isPredicted ? '#c0d7cf' : '#51f6b5';
-    context.setLineDash(track.isPredicted ? [4, 3] : []);
+    context.strokeStyle = track.isPredicted || track.provisional ? '#c0d7cf' : '#51f6b5';
+    context.setLineDash(track.isPredicted || track.provisional ? [4, 3] : []);
     context.strokeRect(x, y, w, h);
   }
   if (options.labels) {

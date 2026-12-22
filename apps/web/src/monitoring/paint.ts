@@ -13,9 +13,12 @@ export function paintMonitorTracks(ctx: CanvasRenderingContext2D, tracks: readon
   for (const t of tracks) {
     const x = t.x - t.w / 2, y = t.y - t.h / 2;
     if (![x, y, t.w, t.h].every(Number.isFinite) || t.w < 4 || t.h < 4) continue;
+    ctx.strokeStyle = t.provisional ? '#c0d7cf' : '#50edb1';
+    ctx.setLineDash(t.provisional ? [4, 3] : []);
     ctx.strokeRect(x, y, t.w, t.h);
     const compact = (t.id > 0 ? prefix + '-' + t.id + ' ' : '') + t.className.toUpperCase();
-    const label = compact + ' ' + Math.round(t.confidence * 100) + '%';
+    const speed = !t.provisional && !t.isPredicted && t.speedKmh != null && Number.isFinite(t.speedKmh) ? ' ≈' + Math.round(t.speedKmh) + ' km/h' : '';
+    const label = compact + ' ' + Math.round(t.confidence * 100) + '%' + speed;
     const labels = [label, compact];
     const placement = placeLiveLabel({ x, y, w: t.w, h: t.h }, bounds,
       labels.map(l => ctx.measureText(l).width + 10), occupied);

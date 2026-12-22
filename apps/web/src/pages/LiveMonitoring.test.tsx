@@ -32,6 +32,15 @@ describe('live monitoring dashboard', () => {
       expect(host.querySelectorAll('[data-player]')).toHaveLength(4);
       expect(host.querySelectorAll('[data-enabled="true"]')).toHaveLength(4);
       expect(mocks.workers).toHaveLength(1);
+      // Navigation / visibility must not tear down playback or the AI worker.
+      const originalPlayers=Array.from(host.querySelectorAll('[data-player]'));
+      act(()=>root.render(<MonitoringWorkspace active={false}/>));
+      expect(Array.from(host.querySelectorAll('[data-player]'))).toEqual(originalPlayers);
+      act(()=>document.dispatchEvent(new Event('visibilitychange')));
+      expect(mocks.workers[0].terminate).not.toHaveBeenCalled();
+      expect(host.querySelectorAll('[data-enabled="true"]')).toHaveLength(4);
+      act(()=>root.render(<MonitoringWorkspace active/>));
+      expect(host.querySelectorAll('button[aria-label^="Fullscreen "]')).toHaveLength(4);
       act(() => host.querySelectorAll<HTMLButtonElement>('[data-player] button:first-child').forEach(b => b.click()));
       expect(host.querySelectorAll('.state-live')).toHaveLength(4);
       click('Feed lost');

@@ -35,6 +35,24 @@ export function takeGrayFrame(
   return { time, width, height, sourceWidth: video.videoWidth, sourceHeight: video.videoHeight, pixels };
 }
 
+
+/** Detect abrupt scene cuts/repositioning before reusing a road calibration or
+ * matching unrelated texture. This is a conservative cut guard, not a PTZ
+ * pose estimator: gradual zoom/pan still requires manual recalibration. */
+export function abruptSceneChange(previous: GrayFrame, current: GrayFrame): boolean {
+  if (previous.width !== current.width || previous.height !== current.height ||
+      previous.sourceWidth !== current.sourceWidth || previous.sourceHeight !== current.sourceHeight) return true;
+  let changed = 0, total = 0;
+  for (let y = 2; y < current.height - 2; y += Math.max(2, Math.floor(current.height / 13))) {
+    for (let x = 2; x < current.width - 2; x += Math.max(2, Math.floor(current.width / 19))) {
+      const offset = y * current.width + x;
+      if (Math.abs(previous.pixels[offset] - current.pixels[offset]) > 42) changed++;
+      total++;
+    }
+  }
+  return total > 0 && changed / total > .63;
+}
+
 function median(values: number[]) {
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)];
@@ -190,11 +208,12 @@ export function advanceOpticalTracks<T extends LiveTrack>(
     // to reacquisition than to an already visually confirmed track.
     const reacquiring = track.isPredicted === true;
     const minConf = track.className === 'motorcycle' ? .28 :
-      track.className === 'bicycle' ? .33 : .42;
+      track.className === 'bicycle' ? .33 : track.associationConfirmed ? .20 : .42;
     if (![track.x, track.y, track.w, track.h, track.vx, track.vy, track.confidence].every(Number.isFinite) ||
         track.w < 4 || track.h < 4 || track.confidence < minConf || track.confidence > 1) continue;
     const centerX = track.x * sx;
     const centerY = track.y * sy;
+    const weakAssociation = track.associationConfirmed && track.confidence < .43;
     const isSmallTwoWheeler = track.className === 'motorcycle' || track.className === 'bicycle';
     // Higher-resolution thumbnails allow small two-wheelers to remain trackable.
     // Keep strict criteria on ordinary cars and trucks to avoid regressions.
@@ -204,7 +223,7 @@ export function advanceOpticalTracks<T extends LiveTrack>(
     const predictX = Math.max(-15, Math.min(15, track.vx * sx * dt));
     const predictY = Math.max(-15, Math.min(15, track.vy * sy * dt));
     const patchRadius = Math.max(2, Math.min(4, Math.floor(Math.min(track.w * sx, track.h * sy) / 5)));
-    const search = Math.max(5, Math.min(12, Math.ceil(5 + dt * 45)));
+    const search = Math.max(4, Math.min(12, Math.ceil(3 + dt * 50)));
     const features: MotionMatch[] = [];
 
     for (const [ox, oy] of FEATURE_OFFSETS) {
@@ -244,7 +263,7 @@ export function advanceOpticalTracks<T extends LiveTrack>(
 
     // Reject boxes when neighboring features disagree: almost always
     // background slip, occlusion or a car leaving the picture.
-    if (reacquiring) {
+    if (reacquiring || weakAssociation) {
       // Multiple independent image patches must agree on the new motion.
       // This avoids renewing a ghost from one patch of unchanging road.
       if (consistent.length < 3 || consistent.length < Math.ceil(features.length * .67) ||

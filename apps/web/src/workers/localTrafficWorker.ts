@@ -1,8 +1,9 @@
 import type { InferenceSession, Tensor } from 'onnxruntime-web';
 import {
-  decodeTrafficVehicles, matchesYoloTensor, trafficLetterbox,
+  decodeTrafficVehicles, isPrimaryVehicle, matchesYoloTensor, trafficLetterbox,
   YOLO_INPUT_SHAPE, YOLO_INPUT_SIZE, YOLO_OUTPUT_SHAPE
 } from '../pipeline/detector/liveVehicles';
+import { chooseTrafficDetail, fuseTrafficDetail, type DetailCrop } from '../pipeline/detector/trafficDetail';
 import { TrafficTrackingChannels } from './trafficTrackingChannels';
 import { disposeInferenceResources } from '../services/inferenceResources';
 import type { DetectorEvent, DetectorFrame, DetectorRequest } from '../pipeline/worker/detectorProtocol';
@@ -50,17 +51,20 @@ async function initialize(message: Extract<DetectorRequest, { type: 'init' }>) {
   }
 }
 
-function preprocess(bitmap: ImageBitmap, sourceWidth: number, sourceHeight: number) {
+function preprocess(bitmap: ImageBitmap, sourceWidth: number, sourceHeight: number, crop?: DetailCrop) {
   if (!canvas) {
     canvas = new OffscreenCanvas(SIZE, SIZE);
     context = canvas.getContext('2d', { willReadFrequently: true });
     floatBuffer = new Float32Array(3 * SIZE * SIZE);
   }
   if (!context || !floatBuffer || !runtime) throw new Error('Unable to initialize inference canvas');
-  const transform = trafficLetterbox(sourceWidth, sourceHeight);
+  const transform = trafficLetterbox(crop?.width ?? sourceWidth, crop?.height ?? sourceHeight);
   const { left, top, width, height } = transform;
   // Only copy actual video pixels back to the CPU. Padding is constant.
-  context.drawImage(bitmap, 0, 0, width, height);
+  if(crop){
+    const sx=bitmap.width/sourceWidth, sy=bitmap.height/sourceHeight;
+    context.drawImage(bitmap,crop.x*sx,crop.y*sy,crop.width*sx,crop.height*sy,0,0,width,height);
+  } else context.drawImage(bitmap, 0, 0, width, height);
   const rgba = context.getImageData(0, 0, width, height).data;
   const area = SIZE * SIZE;
   const dest = floatBuffer;
@@ -100,7 +104,7 @@ async function handleFrame(message: DetectorFrame) {
     const feeds = { [session.inputNames[0]]: processed.tensor };
     const modelStarted = performance.now();
     outputTensors = await session.run(feeds);
-    const modelRunMs = performance.now() - modelStarted;
+    let modelRunMs = performance.now() - modelStarted;
     const postprocessStarted = performance.now();
     const output = outputTensors;
     if (!tracking.isCurrent(message.streamId, channel)) {
@@ -114,7 +118,34 @@ async function handleFrame(message: DetectorFrame) {
         !(result.data instanceof Float32Array)) {
       throw new Error('The detector returned an incompatible output tensor.');
     }
-    const boxes = decodeTrafficVehicles(result.data, processed.transform);
+    let candidates = decodeTrafficVehicles(result.data, processed.transform, !message.preview);
+    // A second pass is opt-in, or opportunistic on a fast GPU. Both passes
+    // use the very same captured bitmap, preventing cross-time fusion.
+    const crop = !message.preview && message.detail ? chooseTrafficDetail(candidates,message.sourceWidth,message.sourceHeight) : null;
+    if(crop){
+      const first=candidates;
+      disposeInferenceResources(null,outputTensors);
+      outputTensors=null;
+      try{
+        const detail=preprocess(message.bitmap,message.sourceWidth,message.sourceHeight,crop);
+        const started=performance.now();
+        outputTensors=await session.run({[session.inputNames[0]]:detail.tensor});
+        modelRunMs+=performance.now()-started;
+        const tensor=outputTensors[session.outputNames[0]];
+        if(!(tensor.data instanceof Float32Array)||!matchesYoloTensor({isTensor:true,type:tensor.type,shape:tensor.dims},YOLO_OUTPUT_SHAPE))
+          throw new Error('Incompatible detail tensor');
+        candidates=fuseTrafficDetail(first,decodeTrafficVehicles(tensor.data,detail.transform,true),crop);
+      }catch(error){
+        // A failed optional pass must not discard the valid full-frame pass.
+        console.warn('[YOLO11s] Detail pass unavailable',error);
+        candidates=first;
+      }
+    }
+    if(!tracking.isCurrent(message.streamId,channel)){
+      send({type:'skipped',requestId:message.requestId,generation:message.generation});
+      return;
+    }
+    const boxes = candidates.filter(isPrimaryVehicle);
     // Let motorcycle/bicycle detections bypass the car tracker's .45/.60
     // confidence gates. A separate, conservative two-wheeler tracker runs
     // only on class 1 and class 3, leaving all other vehicle paths unchanged.
@@ -126,13 +157,13 @@ async function handleFrame(message: DetectorFrame) {
       });
       return;
     }
-    const tracks = channel.update(boxes, message.mediaTime);
+    const tracks = channel.update(candidates, message.mediaTime);
     send({
       type: 'result', requestId: message.requestId, generation: message.generation,
       mediaTime: message.mediaTime, tracks,
       detectionCount: boxes.length,
       ...(message.diagnostics ? { detections: boxes } : {}),
-      provider, preprocessMs, modelRunMs, postprocessMs: performance.now() - postprocessStarted,
+      provider, preprocessMs, modelRunMs, postprocessMs: Math.max(0, performance.now() - postprocessStarted - Math.max(0, modelRunMs - (postprocessStarted - modelStarted))),
       inferenceMs: performance.now() - start
     });
   } catch (e) {

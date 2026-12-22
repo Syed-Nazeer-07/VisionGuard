@@ -24,6 +24,8 @@ export type DetectorFrame = {
   /** Optional isolated monitor slot, 0–3. Omitted for existing Live analysis. */
   streamId?: number;
   preview?: boolean;
+  /** Enhanced detail permits one additional localized model pass on the same image. */
+  detail?: boolean;
   diagnostics?: boolean;
 };
 

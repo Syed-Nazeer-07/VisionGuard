@@ -9,6 +9,14 @@ const MOTORCYCLE_CONFIDENCE = 0.28;
 const BICYCLE_CONFIDENCE = 0.33;
 const MAX_SELECTED_VEHICLES = 80;
 const VEHICLE_CLASSES = [...VEHICLE_CLASS_IDS];
+export function vehicleConfidenceThreshold(classId: number) {
+  return classId === 3 ? MOTORCYCLE_CONFIDENCE : classId === 1 ? BICYCLE_CONFIDENCE : .43;
+}
+/** Low scores can recover a previously established identity, never seed a
+ * raw overlay, vehicle count, or new track. */
+export function isPrimaryVehicle(box: BoundingBox) {
+  return box.prob >= vehicleConfidenceThreshold(box.classId);
+}
 
 export const YOLO_INPUT_SIZE = 640;
 export const YOLO_INPUT_SHAPE = [1, 3, YOLO_INPUT_SIZE, YOLO_INPUT_SIZE] as const;
@@ -71,6 +79,7 @@ function overlap(box: BoundingBox, other: BoundingBox) {
 export function decodeTrafficVehicles(
   data: Float32Array,
   transform: ReturnType<typeof trafficLetterbox>,
+  associationCandidates = false,
 ): BoundingBox[] {
   if (data.length !== YOLO_OUTPUT_SHAPE[1] * ANCHORS) {
     throw new Error('Expected YOLO11 COCO output [1,84,8400].');
@@ -91,8 +100,7 @@ export function decodeTrafficVehicles(
       }
     }
     if (bestClass < 0) continue;
-    const required = bestClass === 3 ? MOTORCYCLE_CONFIDENCE :
-      bestClass === 1 ? BICYCLE_CONFIDENCE : 0.43;
+    const required = associationCandidates && !isTwoWheeler(bestClass) ? .20 : vehicleConfidenceThreshold(bestClass);
     if (best < required) continue;
     // Verify the overall winning class only for viable vehicle candidates.
     // A non-probability score invalidates the anchor rather than masking a
@@ -132,8 +140,8 @@ export function decodeTrafficVehicles(
     const w = x2 - x1;
     const h = y2 - y1;
     const smallVehicle = isTwoWheeler(bestClass);
-    const minimumSize = smallVehicle ? 5 : 9;
-    if (w < minimumSize || h < minimumSize || w > sourceWidth * 0.93 ||
+    const minimumSize = smallVehicle ? 4 : 6;
+    if (w < minimumSize || h < minimumSize || w * scaleX < 3 || h * scaleY < 3 || w > sourceWidth * 0.93 ||
         h > sourceHeight * 0.93) continue;
     const aspect = w / h;
     if (aspect < (smallVehicle ? 0.12 : 0.18) ||
@@ -161,7 +169,9 @@ export function decodeTrafficVehicles(
       const o = overlap(candidate, existing);
       // Distinct bicycles and motorcycles often overlap in traffic. Suppress
       // cross-class duplicates only when the two geometries closely agree.
-      return sameGroup ? o.iou >= 0.43 || o.containment >= 0.82 : o.iou >= 0.72;
+      const comparableSize = Math.min(candidate.w * candidate.h, existing.w * existing.h) /
+        Math.max(candidate.w * candidate.h, existing.w * existing.h) >= .55;
+      return sameGroup ? o.iou >= .55 || (o.containment >= .88 && comparableSize) : o.iou >= .72;
     })) continue;
     selected.push(candidate);
     if (selected.length >= MAX_SELECTED_VEHICLES) break;

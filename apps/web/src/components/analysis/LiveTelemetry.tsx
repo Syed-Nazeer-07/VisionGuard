@@ -3,6 +3,7 @@ type LiveTelemetryProps = {
   tracks: number;
   classes: Record<string, number>;
   fastest: number | null;
+  calibrated?: boolean;
   frames: number;
   provider: string;
   fallbackReason: string;
@@ -13,7 +14,7 @@ type LiveTelemetryProps = {
 };
 
 export function LiveTelemetry({
-  detections, tracks, classes, fastest, frames, provider, fallbackReason, latency,
+  detections, tracks, classes, fastest, calibrated = false, frames, provider, fallbackReason, latency,
   inferenceFps, playbackFps, overlayAgeMs
 }: LiveTelemetryProps) {
   const entries = Object.entries(classes).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
@@ -33,7 +34,7 @@ export function LiveTelemetry({
       <div className="vg-live-speed">
         <span>Fastest visible estimate</span>
         <strong>{fastest === null ? '—' : '≈' + Math.round(fastest) + ' km/h'}</strong>
-        <small>Uncalibrated optical estimate · Not an enforcement measurement</small>
+        <small>{calibrated ? 'Road-calibrated estimate · Within measured area' : 'Rough uncalibrated optical estimate'} · Not an enforcement measurement</small>
       </div>
       <details className="vg-live-performance">
         <summary>Performance {provider && <span>{provider === 'wasm' ? 'WASM' : 'WebGPU'}</span>}</summary>

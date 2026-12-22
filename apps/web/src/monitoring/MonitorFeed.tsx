@@ -10,6 +10,7 @@ export type FeedEvent = { status: FeedStatus; message?: string };
 interface Props {
   source: MonitorSource;
   enabled: boolean;
+  active?: boolean;
   attempt: number;
   register: (elements: FeedElements | null) => void;
   onStatus: (event: FeedEvent) => void;
@@ -18,7 +19,9 @@ interface Props {
 
 /** Direct, credential-free HLS playback. No service-side relay or media recording.
  * A real advancing decoded frame, not a manifest or playing event, means live. */
-export function MonitorFeed({ source, enabled, attempt, register, onStatus, onFrame }: Props) {
+export function MonitorFeed({ source, enabled, active = true, attempt, register, onStatus, onFrame }: Props) {
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const video = useRef<HTMLVideoElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
   const handlers = useRef({ register, onStatus, onFrame });
@@ -36,6 +39,7 @@ export function MonitorFeed({ source, enabled, attempt, register, onStatus, onFr
     let closed = false, failed = false, recovering = false, hls: Hls | null = null;
     let reconnectTimer = 0, reconnects = 0, connection = 0;
     let triedLiveSeek = false;
+    let backgroundProgress = -1, backgroundFrames = -1, background = document.hidden || !activeRef.current;
     let frameId = 0, raf = 0, loadedAt = performance.now(), lastTime = -1;
     let current: FeedStatus = 'connecting';
     const recentStalls: number[] = [];
@@ -102,7 +106,7 @@ export function MonitorFeed({ source, enabled, attempt, register, onStatus, onFr
         recovering = false;
         loadedAt = performance.now();
         connect();
-      }, 5000 * reconnects);
+      }, 1500 * reconnects);
     }
     handlers.current.onStatus({ status: 'connecting' });
     v.addEventListener('waiting', buffering);
@@ -114,13 +118,13 @@ export function MonitorFeed({ source, enabled, attempt, register, onStatus, onFr
       const token = ++connection;
       if (Hls.isSupported()) {
         hls = new Hls({
-          lowLatencyMode: false, maxBufferLength: 12, maxMaxBufferLength: 20, backBufferLength: 4,
+          lowLatencyMode: false, startFragPrefetch: true, maxBufferLength: 10, maxMaxBufferLength: 18, backBufferLength: 3,
           capLevelToPlayerSize: false,
           // Iowa's 7-fragment window is shorter than Caltrans. Start closer to
           // the live edge so an old segment is less likely to disappear.
-          liveSyncDurationCount: source.provider === 'Iowa DOT' ? 2 : 3,
+          liveSyncDurationCount: 2,
           liveMaxLatencyDurationCount: source.provider === 'Iowa DOT' ? 5 : 8,
-          manifestLoadPolicy: { default: { maxTimeToFirstByteMs: 15000, maxLoadTimeMs: 25000,
+          manifestLoadPolicy: { default: { maxTimeToFirstByteMs: 10000, maxLoadTimeMs: 15000,
             timeoutRetry: { maxNumRetry: 1, retryDelayMs: 2000, maxRetryDelayMs: 2000 },
             errorRetry: { maxNumRetry: 1, retryDelayMs: 2000, maxRetryDelayMs: 2000 } } },
         });
@@ -150,8 +154,38 @@ export function MonitorFeed({ source, enabled, attempt, register, onStatus, onFr
       if ('requestVideoFrameCallback' in v) frameId = v.requestVideoFrameCallback(frame);
       else raf = requestAnimationFrame(fallback);
     }
+    // rVFC is a presentation callback and may be suspended on hidden tabs
+    // or an offscreen route even while media keeps downloading. Only submit an
+    // offscreen sample when the browser reports newly decoded frames; keep
+    // the HLS connection otherwise and recover on return.
+    function backgroundTick() {
+      const nowHidden = document.hidden || !activeRef.current;
+      if (background && !nowHidden) {
+        loadedAt = performance.now();
+        triedLiveSeek = false;
+        recentStalls.length = 0;
+        if (v.paused) play();
+      }
+      background = nowHidden;
+      if (!nowHidden || failed || recovering || v.readyState < 2) return;
+      const quality = v.getVideoPlaybackQuality?.();
+      const count = quality ? quality.totalVideoFrames - quality.droppedVideoFrames : -1;
+      if (count > backgroundFrames && count > 0 && v.currentTime !== backgroundProgress) {
+        backgroundFrames = count;
+        backgroundProgress = v.currentTime;
+        decoded(v.currentTime);
+      }
+    }
+    v.addEventListener('timeupdate', backgroundTick);
+    document.addEventListener('visibilitychange', backgroundTick);
     const watchdog = window.setInterval(() => {
       if (failed || recovering) return;
+      backgroundTick();
+      if (background) {
+        // Never reconnect just because the OS/browser suppresses presentation.
+        if (v.paused && !v.ended && v.readyState >= 2) play();
+        return;
+      }
       const now = performance.now();
       const elapsed = now - loadedAt;
       while (recentStalls.length && now - recentStalls[0] > 45_000) recentStalls.shift();
@@ -162,7 +196,7 @@ export function MonitorFeed({ source, enabled, attempt, register, onStatus, onFr
         play();
       }
       if (lastTime >= 0 && elapsed > 2500 && current === 'live') report('buffering');
-      if (elapsed > (lastTime < 0 ? 20_000 : STALL_MS)) reconnect('No new decoded frames from the provider.');
+      if (elapsed > (lastTime < 0 ? 14_000 : STALL_MS)) reconnect('No new decoded frames from the provider.');
     }, 1000);
     return () => {
       closed = true;
@@ -170,6 +204,8 @@ export function MonitorFeed({ source, enabled, attempt, register, onStatus, onFr
       clearTimeout(reconnectTimer);
       if (frameId) v.cancelVideoFrameCallback(frameId);
       if (raf) cancelAnimationFrame(raf);
+      v.removeEventListener('timeupdate', backgroundTick);
+      document.removeEventListener('visibilitychange', backgroundTick);
       v.removeEventListener('waiting', buffering);
       v.removeEventListener('stalled', buffering);
       v.removeEventListener('error', videoError);
@@ -180,7 +216,7 @@ export function MonitorFeed({ source, enabled, attempt, register, onStatus, onFr
   }, [source, enabled, attempt]);
 
   return <div className="vg-monitor-media">
-    <video ref={video} muted playsInline autoPlay crossOrigin="anonymous" aria-label={source.name + ' video'} />
+    <video ref={video} muted playsInline autoPlay preload="auto" crossOrigin="anonymous" aria-label={source.name + ' video'} />
     <canvas ref={overlay} className="vg-monitor-overlay" aria-hidden="true" />
   </div>;
 }

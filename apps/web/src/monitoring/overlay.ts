@@ -1,13 +1,15 @@
 import { advanceOpticalTracks, type GrayFrame } from '../pipeline/tracker/opticalTracking';
 import type { LiveTrack } from '../pipeline/tracker/liveProjection';
+import { classGroup } from '../pipeline/tracker/matching';
+import { LABELS } from '../pipeline/detector/labels';
 import type { BoundingBox } from '../pipeline/types';
 
 // Bounded visual history for catching delayed detector results up to the playing video.
 // Each bridge needs real matching pixels. No indefinite velocity-only boxes.
-export const OPTICAL_INTERVAL_SEC = 0.10;
+export const OPTICAL_INTERVAL_SEC = 0.05;
 export const OPTICAL_MAX_AI_AGE_SEC = 2;
-export const MAX_HISTORY = 24;
-export const MAX_OVERLAY_BOXES = 24;
+export const MAX_HISTORY = 48;
+export const MAX_OVERLAY_BOXES = 80;
 
 export function grayFromCanvas(canvas: HTMLCanvasElement, time: number, scratch: HTMLCanvasElement): GrayFrame | null {
   if (!canvas.width || !canvas.height) return null;
@@ -34,9 +36,12 @@ function overlap(a: Pick<LiveTrack, 'x'|'y'|'w'|'h'>, b: BoundingBox) {
 /** Unconfirmed detections also get actual boxes, but never invented persistent IDs. */
 export function monitorBoxes(tracks: readonly LiveTrack[], detections: readonly BoundingBox[]): LiveTrack[] {
   const confirmed = tracks.filter(t => !t.isPredicted);
-  const raw = detections.filter(b => !confirmed.some(t => overlap(t, b) >= .45))
+  // A raw weak bike/person ambiguity needs repeat evidence from the
+  // associator. Do not expose those rejected tentative objects as boxes.
+  const raw = detections.filter(b => b.prob >= (b.classId === 3 ? .36 : b.classId === 1 ? .41 : .43) &&
+      !confirmed.some(t => (t.className === 'bus/truck' ? classGroup(b.classId) === 2 : classGroup(LABELS.indexOf(t.className)) === classGroup(b.classId)) && overlap(t, b) >= .55))
     .map((b, i) => ({ id: -(i + 1), x:b.x, y:b.y, w:b.w, h:b.h, className:b.className,
-      confidence:b.prob, vx:0, vy:0, motionPxPerSec:null }));
+      confidence:b.prob, vx:0, vy:0, motionPxPerSec:null, provisional:true, classScores:b.classScores }));
   return [...confirmed, ...raw].sort((a,b) => b.confidence - a.confidence).slice(0, MAX_OVERLAY_BOXES);
 }
 

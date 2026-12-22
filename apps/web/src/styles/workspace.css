@@ -1034,3 +1034,4 @@
   .vg-shell .vg-storage-switch::before,
   .vg-shell .vg-storage-manage > svg { transition: none; }
 }
+.vg-monitor-nav-dot { width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; background: #24ac77; margin-left: auto; }

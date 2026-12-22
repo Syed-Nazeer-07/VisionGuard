@@ -11,7 +11,7 @@ export interface PersistentTrack extends LiveTrack {
   /** Short-lived prediction is display-only and must not drive measured speed. */
   isPredicted?: boolean;
 }
-export interface TrajectoryPoint { time: number; x: number; y: number }
+export interface TrajectoryPoint { time: number; x: number; y: number; width?: number }
 export interface SpeedHistory {
   points: TrajectoryPoint[];
   smoothedKmh: number | null;
@@ -32,7 +32,7 @@ function classFamily(value: string): string {
   return ['car', 'bus', 'truck', 'bus/truck'].includes(value) ? 'motor-vehicle' : value;
 }
 function finiteTrack(t: LiveTrack) {
-  const minimum = t.className === 'motorcycle' || t.className === 'bicycle' ? 4 : 7;
+  const minimum = t.className === 'motorcycle' || t.className === 'bicycle' ? 3 : 5;
   return [t.x, t.y, t.w, t.h].every(Number.isFinite) && t.w > minimum && t.h > minimum;
 }
 function compatibility(a: LiveTrack, b: LiveTrack) {
@@ -170,7 +170,7 @@ export function reconcileVehicles(
     if (usedNew.has(index) || candidate.isPredicted) return;
     // A predicted-only box cannot establish a fresh vehicle ID.
     // Avoid duplicated boxes for the same vehicle.
-    if (assigned.some(track => overlapsDuplicate(track, candidate, .4))) return;
+    if (assigned.some(track => overlapsDuplicate(track, candidate, .65))) return;
     // If optical tracking temporarily lost this car, reuse the ID that the
     // persistent detector assigned it earlier rather than creating a new tag.
     const remembered = knownSourceIds.get(candidate.id);
@@ -201,7 +201,7 @@ export function reconcileVehicles(
         mediaTime - (old.lastOpticalAt ?? old.lastDetectedAt) > 0.38 ||
         mediaTime - old.lastDetectedAt > 1.7 ||
         assigned.some(track => track.id === old.id)) return;
-    if (assigned.some(track => overlapsDuplicate(track, old, .45))) return;
+    if (assigned.some(track => overlapsDuplicate(track, old, .65))) return;
     assigned.push(old);
   });
   return { tracks: assigned, nextId, sourceAssignments };
@@ -221,7 +221,7 @@ export function updateScreenSpeed(
   if (track.isPredicted || !Number.isFinite(mediaTime) || mediaTime < 0 || !finiteTrack(track)) {
     return { history, kmh: null };
   }
-  const point = { time: mediaTime, x: track.x, y: track.y + track.h / 2 };
+  const point = { time: mediaTime, x: track.x, y: track.y + track.h / 2, width: track.w };
   const scaleClass = track.className;
   if (!Object.hasOwn(PHYSICAL_WIDTH_METERS, scaleClass)) {
     return { history: { points: [], smoothedKmh: null }, kmh: null };
@@ -245,6 +245,7 @@ export function updateScreenSpeed(
   );
   const previousEstimate = points.length ? history.smoothedKmh : null;
   points.push(point);
+  while(points.length>32) points.shift();
   const minAge = .50;
   const past = points.find(p => mediaTime - p.time >= minAge);
   if (!past) return { history: { points, smoothedKmh: previousEstimate, scaleClass }, kmh: previousEstimate };
@@ -260,10 +261,21 @@ export function updateScreenSpeed(
     return { history: { points, smoothedKmh: kmh, scaleClass }, kmh };
   }
   const assumedWidth = PHYSICAL_WIDTH_METERS[scaleClass];
-  const metersPerPixel = assumedWidth / Math.max(8, track.w);
+  const widths = points.map(p=>p.width??track.w).sort((a,b)=>a-b);
+  const metersPerPixel = assumedWidth / Math.max(8,widths[Math.floor(widths.length/2)]);
   // Vertical component is foreshortened in typical elevated roadside footage.
   // This factor is a heuristic only. It MUST be labeled as estimated, not exact.
-  const groundPixelPerSecond = Math.hypot(dx, dy * 2.0) / elapsed;
+  // Median directional velocity across separated observations resists a noisy
+  // endpoint or one optical correction. It remains a rough scale heuristic.
+  const horizontal:number[]=[],vertical:number[]=[];
+  for(let i=0;i<points.length;i++)for(let j=i+1;j<points.length;j++){
+    const dt=points[j].time-points[i].time;
+    if(dt<.35)continue;
+    horizontal.push((points[j].x-points[i].x)/dt);
+    vertical.push((points[j].y-points[i].y)/dt);
+  }
+  const median=(values:number[])=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)];
+  const groundPixelPerSecond = horizontal.length ? Math.hypot(median(horizontal),median(vertical)*2) : Math.hypot(dx,dy*2)/elapsed;
   const estimate = 3.6 * metersPerPixel * groundPixelPerSecond;
   if (!Number.isFinite(estimate) || estimate > 160) {
     return { history: { points: [point], smoothedKmh: null, scaleClass }, kmh: null };
