@@ -14,8 +14,8 @@ export function paintMonitorTracks(ctx: CanvasRenderingContext2D, tracks: readon
     const x = t.x - t.w / 2, y = t.y - t.h / 2;
     if (![x, y, t.w, t.h].every(Number.isFinite) || t.w < 4 || t.h < 4) continue;
     ctx.strokeRect(x, y, t.w, t.h);
-    const label = prefix + '-' + t.id + ' ' + t.className.toUpperCase() + ' ' + Math.round(t.confidence * 100) + '%';
-    const compact = prefix + '-' + t.id + ' ' + t.className.toUpperCase();
+    const compact = (t.id > 0 ? prefix + '-' + t.id + ' ' : '') + t.className.toUpperCase();
+    const label = compact + ' ' + Math.round(t.confidence * 100) + '%';
     const labels = [label, compact];
     const placement = placeLiveLabel({ x, y, w: t.w, h: t.h }, bounds,
       labels.map(l => ctx.measureText(l).width + 10), occupied);

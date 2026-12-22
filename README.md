@@ -26,7 +26,7 @@ VisionGuard is a browser-first computer vision workspace for examining authorize
 
 | Area | Functionality |
 | --- | --- |
-| Live monitoring | Four authorized Caltrans HLS feeds, browser-side YOLO samples and camera-scoped track IDs |
+| Live monitoring | Four agency-published live HLS feeds, automatic playback, browser-side vehicle detection overlays and camera-scoped track IDs |
 | Video analysis | Vehicle classification, tracking overlays, seeking, playback speed and composite fullscreen |
 | Analytics | Session history, repeatedly observed track IDs, class distribution and recorded observations |
 | Incident review | Automatic review candidates, manual flags and reviewed/dismissed/reopened states |
