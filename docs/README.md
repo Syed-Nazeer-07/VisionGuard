@@ -6,6 +6,7 @@ Start with the [project README](../README.md), then choose the guide relevant to
 | --- | --- |
 | [Architecture](ARCHITECTURE.md) | Runtime boundaries, repository ownership and data flow |
 | [Model setup](MODEL_SETUP.md) | Compatible YOLO11s weights, ONNX contract and validation |
+| [Live monitoring](LIVE_MONITORING.md) | Four public traffic feeds, permissions, AI sampling and verification |
 | [Live analysis](LIVE_ANALYSIS.md) | Video, camera and browser-tab workflows |
 | [Operations and privacy](OPERATIONS.md) | Retention, recovery, optional cloud storage and metadata sync |
 | [Cloudflare deployment](CLOUDFLARE_PAGES.md) | Build settings and hosted acceptance |

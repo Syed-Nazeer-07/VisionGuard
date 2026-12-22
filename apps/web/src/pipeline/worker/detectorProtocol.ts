@@ -21,13 +21,15 @@ export type DetectorFrame = {
   sourceWidth: number;
   sourceHeight: number;
   requestId: number;
+  /** Optional isolated monitor slot, 0–3. Omitted for existing Live analysis. */
+  streamId?: number;
   preview?: boolean;
   diagnostics?: boolean;
 };
 
 export type DetectorRequest =
   | { type: 'init'; modelPath: string; provider?: DetectorProvider }
-  | { type: 'reset' }
+  | { type: 'reset'; streamId?: number }
   | DetectorFrame;
 
 export type DetectorEvent =

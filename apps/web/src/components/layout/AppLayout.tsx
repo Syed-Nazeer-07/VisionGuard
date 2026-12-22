@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Activity, BarChart3, Clock3, FileKey, FileText, FolderSearch,
+  Activity, Grid2X2, BarChart3, Clock3, FileKey, FileText, FolderSearch,
   LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen,
   Settings, UserCog, Users, X
 } from 'lucide-react';
@@ -22,6 +22,7 @@ const RealtimeAnalyze = lazy(() => import('../../pages/RealtimeAnalyze'));
 const EVERYONE = ['Viewer', 'Operator', 'Supervisor', 'Admin'];
 const PRIMARY_NAV = [
   { label: 'Overview', to: '/app/overview', icon: LayoutDashboard, roles: EVERYONE },
+  { label: 'Live monitoring', to: '/app/monitor', icon: Grid2X2, roles: EVERYONE },
   { label: 'Live analysis', to: '/app/analyze', icon: Activity, roles: EVERYONE },
   { label: 'History', to: '/app/videos', icon: Clock3, roles: EVERYONE },
   { label: 'Incidents', to: '/app/cases', icon: FolderSearch, roles: EVERYONE },
@@ -38,7 +39,7 @@ const ADMIN_NAV = [
 
 type NavItem = (typeof PRIMARY_NAV)[number];
 const NAV = [...PRIMARY_NAV, ...DATA_NAV, ...ADMIN_NAV];
-const MODERN_PATHS = new Set(['/app', '/app/overview', '/app/analyze', '/app/videos',
+const MODERN_PATHS = new Set(['/app', '/app/overview', '/app/analyze', '/app/monitor', '/app/videos',
   '/app/cases', '/app/analytics', '/app/reports', '/app/settings']);
 
 export function AppLayout() {

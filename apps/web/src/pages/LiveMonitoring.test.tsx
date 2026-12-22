@@ -1,0 +1,54 @@
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MonitoringWorkspace } from './LiveMonitoring';
+import type { FeedStatus } from '../monitoring/MonitorFeed';
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+const mocks = vi.hoisted(() => ({ workers: [] as Array<{ terminate: ReturnType<typeof vi.fn>; postMessage: ReturnType<typeof vi.fn> }> }));
+vi.mock('../monitoring/MonitorFeed', () => ({
+  MonitorFeed: ({ source, enabled, onStatus }: { source: { name: string }; enabled: boolean; onStatus: (event: { status: FeedStatus }) => void }) =>
+    <div data-player={source.name} data-enabled={String(enabled)}>
+      <button onClick={() => onStatus({ status: 'live' })}>Decoded frame</button>
+      <button onClick={() => onStatus({ status: 'offline' })}>Feed lost</button>
+    </div>,
+}));
+afterEach(() => { vi.unstubAllGlobals(); mocks.workers.length = 0; });
+
+describe('live monitoring dashboard', () => {
+  it('opens four feeds explicitly, isolates a failure, and releases the AI worker on stop', () => {
+    vi.stubGlobal('Worker', class {
+      terminate = vi.fn(); postMessage = vi.fn();
+      constructor() { mocks.workers.push(this); }
+    });
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    const click = (name: string) => act(() => {
+      Array.from(host.querySelectorAll('button')).find(b => b.textContent?.trim() === name)!.click();
+    });
+    try {
+      act(() => root.render(<MonitoringWorkspace />));
+      expect(host.querySelectorAll('[data-player]')).toHaveLength(4);
+      expect(host.querySelectorAll('[data-enabled="true"]')).toHaveLength(0);
+      expect(mocks.workers).toHaveLength(0);
+      click('Start monitoring');
+      expect(host.querySelectorAll('[data-enabled="true"]')).toHaveLength(4);
+      expect(mocks.workers).toHaveLength(1);
+      act(() => host.querySelectorAll<HTMLButtonElement>('[data-player] button:first-child').forEach(b => b.click()));
+      expect(host.querySelectorAll('.state-live')).toHaveLength(4);
+      click('Feed lost');
+      expect(host.querySelectorAll('.state-live')).toHaveLength(3);
+      expect(host.querySelectorAll('.state-offline')).toHaveLength(1);
+      click('Reconnect');
+      expect(host.querySelectorAll('.state-connecting')).toHaveLength(1);
+      expect(host.querySelectorAll('.state-live')).toHaveLength(3);
+      click('AI frames');
+      expect(Array.from(host.querySelectorAll('button')).find(b => b.textContent?.includes('AI frames'))?.getAttribute('aria-pressed')).toBe('true');
+      click('Stop all feeds');
+      expect(mocks.workers[0].terminate).toHaveBeenCalledTimes(1);
+      expect(host.querySelectorAll('[data-enabled="true"]')).toHaveLength(0);
+      expect(host.querySelectorAll('.state-idle')).toHaveLength(4);
+    } finally { act(() => root.unmount()); host.remove(); }
+  });
+});
