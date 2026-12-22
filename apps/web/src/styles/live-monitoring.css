@@ -17,9 +17,6 @@
 .vg-monitor-summary strong.vg-monitor-engine { font-size: 19px; min-height: 31px; display:flex; align-items:center; }
 .vg-monitor-toolbar { margin-bottom: 13px; }
 .vg-monitor-toolbar h2 { font-size: 17px; font-weight: 650; letter-spacing: -.025em; margin: 0; }
-.vg-monitor-view { display: flex; gap: 3px; border: 1px solid var(--vg-border); border-radius: 9px; padding: 3px; background: var(--vg-surface-soft); }
-.vg-monitor-view button { border: 0; min-height: 34px; background: transparent; color: var(--vg-subtext); }
-.vg-monitor-view button[aria-pressed="true"] { background: var(--vg-surface); color: var(--vg-text); box-shadow: 0 1px 3px #0002; }
 .vg-monitor-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
 .vg-monitor-card { border: 1px solid var(--vg-border); border-radius: 12px; background: var(--vg-surface); overflow: hidden; min-width: 0; }
 .vg-monitor-card-head { min-height: 67px; display:flex; align-items:center; justify-content:space-between; gap: 8px; padding: 12px 14px; }
@@ -35,7 +32,6 @@
 .vg-monitor-state:is(.state-connecting,.state-buffering) i { background:var(--vg-warning); }
 .vg-monitor-player { position:relative; aspect-ratio:16/9; background:#0d1014; color:#d3d8df; overflow:hidden; }
 .vg-monitor-media, .vg-monitor-media video, .vg-monitor-media canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
-.vg-monitor-snapshot { background:#0d1014; }
 .vg-monitor-media canvas { pointer-events:none; }
 .vg-monitor-empty { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:9px; text-align:center; padding:20px; background:#101419; }
 .vg-monitor-empty strong { font-weight:600; font-size:14px; color:#e7ecf2; }
@@ -72,5 +68,14 @@
   .vg-monitor-card-head { min-height: 51px; padding-block: 8px; }
   .vg-monitor-card-metrics { padding-block: 9px; }
   .vg-monitor-card-foot { min-height: 37px; padding-block: 3px; }
-  .vg-monitor-player { aspect-ratio: auto; height: clamp(140px, calc((100dvh - 620px) / 2), 410px); }
 }
+/* Prioritize road detail: preserve the natural video geometry, not short letterboxed strips. */
+.vg-monitor-player { aspect-ratio:16/9; height:auto; }
+.vg-monitor-inline-status { display:inline-flex; align-items:center; gap:6px; color:var(--vg-subtext); font-size:12px; }
+.vg-monitor-classes { display:flex; flex-wrap:wrap; gap:6px; padding:0 14px 10px; }
+.vg-monitor-classes span { border:1px solid var(--vg-border); border-radius:4px; color:var(--vg-subtext); padding:3px 7px; font-size:11px; text-transform:capitalize; }
+.vg-monitor-source-control { display:flex; align-items:center; flex:1; min-width:0; gap:8px; }
+.vg-monitor-source-control select { min-width:0; max-width:100%; flex:1; color:var(--vg-text); background:var(--vg-surface); border:1px solid var(--vg-border); border-radius:6px; font:inherit; font-size:11px; padding:6px; }
+.vg-monitor-card-foot button { flex-shrink:0; }
+.vg-monitor-empty.vg-monitor-buffering { inset:auto 0 0; padding:14px; background:linear-gradient(transparent,#101419ed); }
+.vg-monitor-buffering > svg { display:none; }

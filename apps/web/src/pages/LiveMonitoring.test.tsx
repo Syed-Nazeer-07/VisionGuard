@@ -16,7 +16,7 @@ vi.mock('../monitoring/MonitorFeed', () => ({
 afterEach(() => { vi.unstubAllGlobals(); mocks.workers.length = 0; });
 
 describe('live monitoring dashboard', () => {
-  it('opens four feeds explicitly, isolates a failure, and releases the AI worker on stop', () => {
+  it('automatically opens four feeds, isolates a failure, and releases the AI worker on stop', () => {
     vi.stubGlobal('Worker', class {
       terminate = vi.fn(); postMessage = vi.fn();
       constructor() { mocks.workers.push(this); }
@@ -30,21 +30,21 @@ describe('live monitoring dashboard', () => {
     try {
       act(() => root.render(<MonitoringWorkspace />));
       expect(host.querySelectorAll('[data-player]')).toHaveLength(4);
-      expect(host.querySelectorAll('[data-enabled="true"]')).toHaveLength(0);
-      expect(mocks.workers).toHaveLength(0);
-      click('Start monitoring');
       expect(host.querySelectorAll('[data-enabled="true"]')).toHaveLength(4);
       expect(mocks.workers).toHaveLength(1);
       act(() => host.querySelectorAll<HTMLButtonElement>('[data-player] button:first-child').forEach(b => b.click()));
       expect(host.querySelectorAll('.state-live')).toHaveLength(4);
       click('Feed lost');
       expect(host.querySelectorAll('.state-live')).toHaveLength(3);
+      expect(host.querySelectorAll('.state-connecting')).toHaveLength(1);
+      // A different vetted source is attempted once; another failure is explicit.
+      click('Feed lost');
       expect(host.querySelectorAll('.state-offline')).toHaveLength(1);
       click('Reconnect');
       expect(host.querySelectorAll('.state-connecting')).toHaveLength(1);
       expect(host.querySelectorAll('.state-live')).toHaveLength(3);
-      click('AI frames');
-      expect(Array.from(host.querySelectorAll('button')).find(b => b.textContent?.includes('AI frames'))?.getAttribute('aria-pressed')).toBe('true');
+      expect(host.textContent).not.toContain('AI frames');
+      expect(host.textContent).toContain('Detection overlays enabled');
       click('Stop all feeds');
       expect(mocks.workers[0].terminate).toHaveBeenCalledTimes(1);
       expect(host.querySelectorAll('[data-enabled="true"]')).toHaveLength(0);

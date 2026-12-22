@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { nextMonitorSlot, freshMonitorFrame, FRAME_MAX_AGE_MS } from './schedule';
-import { MONITOR_SOURCES } from './sources';
+import { MONITOR_SOURCES, MONITOR_CATALOG, availableMonitorSources } from './sources';
 describe('monitor scheduling and source selection', () => {
   it('visits four eligible feeds fairly without queueing frames', () => {
     let cursor = 0;
@@ -24,10 +24,14 @@ describe('monitor scheduling and source selection', () => {
   it('includes only four distinct official HTTPS HLS catalog sources', () => {
     expect(MONITOR_SOURCES).toHaveLength(4);
     expect(new Set(MONITOR_SOURCES.map(s => s.url)).size).toBe(4);
-    for (const s of MONITOR_SOURCES) {
-      expect(new URL(s.url).origin).toBe('https://wzmedia.dot.ca.gov');
+    for (const s of MONITOR_CATALOG) {
+      expect(['https://wzmedia.dot.ca.gov', 'https://video.iowadot.gov']).toContain(new URL(s.url).origin);
       expect(s.url).toMatch(/playlist\.m3u8$/);
-      expect(new URL(s.catalog).origin).toBe('https://cwwp2.dot.ca.gov');
+      expect(['https://cwwp2.dot.ca.gov','https://www.arcgis.com']).toContain(new URL(s.catalog).origin);
     }
+  });
+  it('never offers another active camera as a replacement', () => {
+    expect(availableMonitorSources(MONITOR_SOURCES, 0).map(s=>s.id)).not.toContain(MONITOR_SOURCES[1].id);
+    expect(availableMonitorSources(MONITOR_SOURCES, 0).map(s=>s.id)).toContain(MONITOR_SOURCES[0].id);
   });
 });

@@ -13,10 +13,10 @@ from pathlib import Path
 from urllib.parse import urljoin
 
 SOURCES = {
-    "D3": "D3/5_Pocket_Rd_OC_SAC5_SB.stream",
-    "D7": "D7/CCTV-196.stream",
-    "D10": "D10/SJ_SB5_NO_LathropRd.stream",
-    "D8": "D8/LB-8_10_1.stream",
+    "CA-57": "https://wzmedia.dot.ca.gov/D12/NB57Ball.stream/playlist.m3u8",
+    "CA-22": "https://wzmedia.dot.ca.gov/D12/EB22GARDENGROVEBLVD.stream/playlist.m3u8",
+    "CA-55": "https://wzmedia.dot.ca.gov/D12/SB55DELMAR.stream/playlist.m3u8",
+    "CA-5": "https://wzmedia.dot.ca.gov/D12/SB5Broadway.stream/playlist.m3u8",
 }
 
 
@@ -45,8 +45,7 @@ def sequence(playlist):
 
 
 def probe(item, ca_file):
-    name, path = item
-    master_url = f"https://wzmedia.dot.ca.gov/{path}/playlist.m3u8"
+    name, master_url = item
     result = {"district": name, "url": master_url}
     try:
         master, master_cors = fetch(master_url, ca_file)
@@ -58,7 +57,14 @@ def probe(item, ca_file):
         media = media.decode()
         first = sequence(media)
         segment, segment_cors = fetch(urljoin(media_url, urls(media)[-1]), ca_file)
-        with tempfile.NamedTemporaryFile(suffix=".ts") as temp:
+        # Iowa uses fragmented MP4. A media fragment needs the provider's
+        # public initialization segment before ffprobe can decode it.
+        init_match = re.search(r'#EXT-X-MAP:URI="([^"]+)"', media)
+        if init_match:
+            init, init_cors = fetch(urljoin(media_url, init_match.group(1)), ca_file)
+            segment = init + segment
+            segment_cors = segment_cors and init_cors
+        with tempfile.NamedTemporaryFile(suffix=".mp4" if init_match else ".ts") as temp:
             temp.write(segment)
             temp.flush()
             info = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
