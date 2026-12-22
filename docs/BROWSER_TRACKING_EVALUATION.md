@@ -156,3 +156,20 @@ speed measurements without the corresponding model, data and validation.
 
 See the [overhaul verification](VISIONGUARD_OVERHAUL_QA.md) for model validation,
 paired browser excerpts, runtime measurements, and remaining release gates.
+
+## December 23, 2026: measured-detail engineering check
+
+Using the deployed YOLO11s ONNX bytes (38,012,145 bytes), native ONNX Runtime CPU and the repository's permitted A40 motorway sample, three 960×540 decoded stills were evaluated with the actual before/after TypeScript decoder and detail fusion. This is **not** a labeled population-level accuracy or browser FPS benchmark.
+
+| Sample time | Previous single-pass candidates | Enhanced same-frame candidates |
+| --- | ---: | ---: |
+| 5 s | 7 | 9 |
+| 10 s | 10 | 12 |
+| 15 s | 7 | 10 |
+| Total | 24 | 31 |
+
+Visual inspection showed additional real distant cars/trucks; at 10 s the model still called a red tractor-trailer a bus, even with detail. Some distant vehicles still lacked candidates, and no representative motorcycle/bus, night, or congested-intersection accuracy set was evaluated. The native CPU model calls took approximately 160–273 ms per pass in the remote environment, not the user's browser GPU. Do not infer a guaranteed FPS or accuracy from these three images.
+
+Method: decode images with FFmpeg at 5, 10 and 15 seconds; letterbox to 640×640 RGB with padding 114; run the same deployed float32 model; decode the full frame using the old and new production TypeScript decoder; choose the new detail crop from all permitted association candidates, run the same model on the crop, translate and fuse it with the original frame. The local synthetic road-plane test checks known velocity (72 km/h), invalid rectangles, scene boundaries and rejected outliers. Valid field speed error requires measured road geometry and independent radar/GPS ground truth.
+
+References for the engineering design: ONNX Runtime Web [performance diagnosis](https://onnxruntime.ai/docs/tutorials/web/performance-diagnosis.html), [ByteTrack](https://arxiv.org/abs/2110.06864) (low-confidence association with established tracks), and [traffic camera calibration research](https://doi.org/10.1016/j.cviu.2017.05.015). These references do not independently validate VisionGuard's accuracy.

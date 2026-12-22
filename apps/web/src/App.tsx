@@ -26,7 +26,6 @@ const LegacyCases = lazy(() => import('./pages/Cases').then(module => ({ default
 const Users = lazy(() => import('./pages/Users').then(module => ({ default: module.Users })));
 const Config = lazy(() => import('./pages/Config').then(module => ({ default: module.Config })));
 const AuditLogs = lazy(() => import('./pages/AuditLogs').then(module => ({ default: module.AuditLogs })));
-const LiveMonitoring = lazy(() => import('./pages/LiveMonitoring'));
 const Settings = lazy(() => import('./pages/Settings'));
 
 function VideoReviewRedirect() {
@@ -108,7 +107,7 @@ function App() {
               <Route index element={<AppHome />} />
               <Route path="overview" element={<Dashboard />} />
               <Route path="cameras" element={<Navigate to="/app/analyze" replace />} />
-              <Route path="monitor" element={<LiveMonitoring />} />
+              <Route path="monitor" element={null} />
               <Route path="analytics" element={<Analytics />} />
               <Route path="reports" element={<Reports />} />
               <Route path="settings" element={<Settings />} />

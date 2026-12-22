@@ -48,3 +48,13 @@ describe('monitor tracking isolation', () => {
     expect(bank.get().update([car(100)], 1)[0].id).toBe(1);
   });
 });
+
+it('recovers a lower-score observation only after the car identity is established', () => {
+  const channel=new TrafficTrackingChannels().get(0);
+  expect(channel.update([{...car(200),prob:.25}],0)).toHaveLength(0);
+  const first=channel.update([car(100)],.2)[0];
+  channel.update([car(102)],.4);
+  const weak=channel.update([{...car(104),prob:.25}],.6);
+  expect(weak).toHaveLength(1);
+  expect(weak[0]).toMatchObject({id:first.id,associationConfirmed:true,confidence:.25});
+});

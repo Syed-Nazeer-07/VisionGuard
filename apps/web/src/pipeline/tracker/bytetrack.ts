@@ -36,7 +36,9 @@ export class ByteTracker {
 
     // 5. Second association: Match remaining unmatched active tracks with low confidence detections
     const unmatchedActiveTracks = firstMatch.unmatchedTracks.map(idx => activeTracks[idx]);
-    const secondMatch = matchDetectionsToTracks(lowDetections, unmatchedActiveTracks, 0.5);
+    const confirmedIndices = unmatchedActiveTracks.map((track, index) => track.state === 'Confirmed' ? index : -1).filter(index => index >= 0);
+    const recovered = matchDetectionsToTracks(lowDetections, confirmedIndices.map(index => unmatchedActiveTracks[index]), 0.5);
+    const secondMatch = { matches: recovered.matches.map(([track, detection]) => [confirmedIndices[track], detection] as [number, number]) };
 
     for (const [trackIdx, detIdx] of secondMatch.matches) {
       unmatchedActiveTracks[trackIdx].update(lowDetections[detIdx]);

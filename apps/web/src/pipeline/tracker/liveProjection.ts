@@ -16,6 +16,11 @@ export interface LiveTrack {
   motionPxPerSec: number | null;
   /** Bridged optical miss; never new incident evidence. */
   isPredicted?: boolean;
+  /** A low-score detection was associated one-to-one with a previously confirmed track. */
+  associationConfirmed?: boolean;
+  /** A primary but not yet confirmed detection; display only, no persistent ID or speed. */
+  provisional?: boolean;
+  speedKmh?: number | null;
   /** Last real optical observation; predictions must not refresh it. */
   lastOpticalAt?: number;
   /** Strong image evidence of a distinct freight cab/trailer, not just YOLO class confidence. */
@@ -101,9 +106,9 @@ export function projectLiveTracks(
         track.confidence > 1 ||
         age > allowedOverlayAge(track, observedTime)) return [];
     const twoWheeler = track.className === 'motorcycle' || track.className === 'bicycle';
-    const minimumSize = twoWheeler ? 4 : 7;
+    const minimumSize = twoWheeler ? 4 : 6;
     const minimumConfidence = track.className === 'motorcycle' ? .28 :
-      track.className === 'bicycle' ? .33 : .42;
+      track.className === 'bicycle' ? .33 : track.associationConfirmed ? .20 : .42;
     if (track.w < minimumSize || track.h < minimumSize ||
         track.confidence < minimumConfidence) return [];
     if (track.isPredicted && (track.lastOpticalAt === undefined ||

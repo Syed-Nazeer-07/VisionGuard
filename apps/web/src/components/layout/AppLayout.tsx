@@ -18,6 +18,7 @@ import '../../styles/appearance.css';
 // Load the inference workspace only after requested, but preserve its state
 // once visited so playback and tab capture survive workspace navigation.
 const RealtimeAnalyze = lazy(() => import('../../pages/RealtimeAnalyze'));
+const LiveMonitoring = lazy(() => import('../../pages/LiveMonitoring'));
 
 const EVERYONE = ['Viewer', 'Operator', 'Supervisor', 'Admin'];
 const PRIMARY_NAV = [
@@ -60,6 +61,9 @@ export function AppLayout() {
   const currentRole = role || 'Viewer';
   const activeAnalyze = location.pathname === '/app/analyze';
   const [analysisMounted, setAnalysisMounted] = useState(activeAnalyze);
+  const activeMonitor = location.pathname === '/app/monitor';
+  const [monitorMounted, setMonitorMounted] = useState(activeMonitor);
+  const [monitorRunning, setMonitorRunning] = useState(false);
   const route = location.pathname === '/app' ? '/app/overview' : location.pathname;
   const page = NAV.find(item => item.to === route);
   const title = page?.label || (location.pathname.includes('settings') ? 'Settings' : 'Workspace');
@@ -107,6 +111,12 @@ export function AppLayout() {
     };
   }, [mobileOpen, smallViewport]);
   useEffect(() => { if (activeAnalyze) setAnalysisMounted(true); }, [activeAnalyze]);
+  useEffect(() => { if (activeMonitor) setMonitorMounted(true); }, [activeMonitor]);
+  useEffect(() => {
+    const listener = (event: Event) => setMonitorRunning(Boolean((event as CustomEvent<{active: boolean}>).detail?.active));
+    window.addEventListener('visionguard:monitor-status', listener);
+    return () => window.removeEventListener('visionguard:monitor-status', listener);
+  }, []);
   useEffect(() => {
     const onStatus = (event: Event) => {
       const detail = (event as CustomEvent<{active: boolean}>).detail;
@@ -142,6 +152,7 @@ export function AppLayout() {
             className={'vg-side-nav-item px-3 ' + (compactSidebar ? 'justify-center ' : '')}>
             <Icon size={18} strokeWidth={active ? 2.15 : 1.8} className="shrink-0"/>
             {!compactSidebar && <span className="truncate">{item.label}</span>}
+            {item.to === '/app/monitor' && monitorRunning && <span title="Monitoring is active" className="vg-monitor-nav-dot" aria-label="Monitoring active"/>}
           </Link>;
         })}
       </div>
@@ -186,6 +197,10 @@ export function AppLayout() {
           {compactSidebar ? <PanelLeftOpen size={18} className="shrink-0"/> : <PanelLeftClose size={18} className="shrink-0"/>}
           {!compactSidebar && <span>Collapse sidebar</span>}
         </button>}
+        {monitorRunning && !activeMonitor && <div className="vg-side-capture"><div className="vg-capture-status">
+          <Link to="/app/monitor" aria-label="Return to live monitoring">{compactSidebar ? 'Live' : 'Monitoring active'}</Link>
+          <button type="button" aria-label="Stop background monitoring" onClick={() => window.dispatchEvent(new Event('visionguard:stop-monitoring'))}>Stop</button>
+        </div></div>}
         {!smallViewport && tabSharing && !activeAnalyze && <div className="vg-side-capture">{captureStatus(compactSidebar)}</div>}
         {!smallViewport && <div className={"vg-side-theme" + (compactSidebar ? " vg-side-theme-compact" : "")}>
           {!compactSidebar && <span>Appearance</span>}<ThemeControl/>
@@ -243,7 +258,14 @@ export function AppLayout() {
               <RealtimeAnalyze key={user?.id ?? 'signed-out'} active={activeAnalyze}/>
             </Suspense>}
           </div>
-          {!activeAnalyze && <div className={MODERN_PATHS.has(location.pathname) ? '' : 'vg-admin-page p-4 sm:p-6'}>
+          {monitorMounted && <div aria-hidden={!activeMonitor} inert={!activeMonitor} style={activeMonitor
+            ? { display: 'block' }
+            : { position: 'absolute', left: '-200vw', top: 0, width: '100%', visibility: 'hidden', pointerEvents: 'none' }}>
+            <Suspense fallback={activeMonitor ? <div role="status" className="vg-page py-8 text-sm">Opening traffic cameras…</div> : null}>
+              <LiveMonitoring key={user?.id ?? 'signed-out'} active={activeMonitor}/>
+            </Suspense>
+          </div>}
+          {!activeAnalyze && !activeMonitor && <div className={MODERN_PATHS.has(location.pathname) ? '' : 'vg-admin-page p-4 sm:p-6'}>
             <Suspense fallback={<div role="status" className="vg-page text-sm text-[#687980]">Loading workspace page…</div>}>
               <Outlet/>
             </Suspense>

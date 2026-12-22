@@ -175,3 +175,13 @@ it('enforces the 80-vehicle output cap after eliminating duplicates', () => {
   expect(boxes[0].x).toBe(30);
   expect(boxes[79].x).toBe(570);
 });
+
+it('exposes low-score cars only as association candidates and keeps nested distinct vehicles',()=>{
+  const low=outputFor(2,.25);
+  expect(decodeTrafficVehicles(low,trafficLetterbox(640,640))).toHaveLength(0);
+  expect(decodeTrafficVehicles(low,trafficLetterbox(640,640),true)).toHaveLength(1);
+  const a=outputFor(2,.91);
+  const b=outputFor(2,.81,1); b[1]=350; b[8401]=320; b[16801]=22; b[25201]=25;
+  for(let c=0;c<84;c++)a[c*ANCHORS+1]=b[c*ANCHORS+1];
+  expect(decodeTrafficVehicles(a,trafficLetterbox(640,640))).toHaveLength(2);
+});
