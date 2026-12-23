@@ -27,6 +27,7 @@ import { analysisPaintIntervalMs, shouldPaintAnalysisFrame } from '../services/f
 import { startupTimeoutMs, shouldRetryStartupOnWasm, shouldUseWasmOnRetry, shouldShowDetectorRetry } from '../services/detectorStartupPolicy';
 import { appendQualityFrame, appendQualityInference, serializeQualityTrace, type QualityFrame, type QualityInference } from '../services/qualityTrace';
 import { AutomaticIncidentDetector } from '../services/automaticIncidentDetector';
+import { trafficDetailDue, updatePrimaryInferenceMs } from '../pipeline/detector/detailCadence';
 import { resolveDeployedModelUrl } from '../services/modelUrl';
 import { hasAdvancedVideoFrame, isLiveFrameDiscontinuity, isStreamStalled, shouldPaintLiveOverlay } from '../services/streamRecovery';
 import { useAuthStore } from '../store/auth';
@@ -164,7 +165,8 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
   const labelAnchorsRef = useRef(new Map<number, LiveLabelAnchor>());
   const [enhancedDetail,setEnhancedDetail]=useState(false);
   const detailRef=useRef(false);detailRef.current=enhancedDetail;
-  const lastInferenceMsRef=useRef(Infinity);
+  const primaryInferenceMsRef=useRef(Infinity);
+  const detailRequestedRef=useRef(false);
   const providerRef=useRef('');
   const [showBoxes, setShowBoxes] = useState(true);
   const showBoxesRef = useRef(true);
@@ -361,6 +363,8 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         setDetector('ready');
         setProvider(message.provider);
         providerRef.current=message.provider;
+        primaryInferenceMsRef.current=Infinity;
+        detailRequestedRef.current=false;
         setFallbackReason(message.fallbackReason || '');
         return;
       }
@@ -387,7 +391,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         completions.push(performance.now());
         if (completions.length > 20) completions.shift();
         setInferenceMs(Math.round(message.inferenceMs));
-        lastInferenceMsRef.current=message.modelRunMs;
+        primaryInferenceMsRef.current=updatePrimaryInferenceMs(primaryInferenceMsRef.current,message.modelRunMs,detailRequestedRef.current);
         setDetectionCount(message.detectionCount);
         setAnalyzedFrames(count => count + 1);
 
@@ -1442,7 +1446,8 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
       inFlightIdRef.current = requestId;
       const sourceWidth = video.videoWidth;
       const sourceHeight = video.videoHeight;
-      const detail=detailRef.current || (providerRef.current==='webgpu' && lastInferenceMsRef.current<=100 && requestId%4===0);
+      const detail=trafficDetailDue(providerRef.current,primaryInferenceMsRef.current,requestId,detailRef.current);
+      detailRequestedRef.current=detail;
       void captureInferenceBitmap(video, detail ? 1280 : MAX_CAPTURE_WIDTH).then(bitmap => {
         if (stopped || generation !== generationRef.current || video.seeking ||
             !activeRef.current || video.paused || workerRef.current !== worker) {
