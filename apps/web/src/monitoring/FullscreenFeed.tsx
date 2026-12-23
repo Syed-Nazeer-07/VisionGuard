@@ -2,11 +2,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Maximize, Minimize } from 'lucide-react';
 
 /** Expand the existing player, not a second HLS connection. */
-export function FullscreenFeed({ name, active, children }: { name: string; active: boolean; children: ReactNode }) {
+export function FullscreenFeed({ name, active, children, onExpanded }: { name: string; active: boolean; children: ReactNode; onExpanded?: (expanded: boolean) => void }) {
   const root = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [fallback, setFallback] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  const notify = useRef(onExpanded);
+  notify.current = onExpanded;
+  useEffect(() => { notify.current?.(active && (expanded || fallback)); return () => notify.current?.(false); }, [active, expanded, fallback]);
   useEffect(() => {
     const change = () => setExpanded(document.fullscreenElement === root.current);
     document.addEventListener('fullscreenchange', change);

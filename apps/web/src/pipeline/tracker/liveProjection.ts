@@ -138,8 +138,9 @@ export function calculateMotion(
   const elapsed = mediaTime - previous.time;
   if (elapsed < 0.035 || elapsed > 1.5) return { vx: 0, vy: 0, motionPxPerSec: null };
   const vxMeasured = (current.x - previous.x) / elapsed;
-  // Use bottom-center (ground contact), not the bounding-box center, for 2D motion.
-  const vyMeasured = (current.y + current.h / 2 - previous.y - previous.h / 2) / elapsed;
+  // These velocities move the BOX CENTER, not the road contact point.
+  // Ground-plane speed is calculated separately from the bottom-center.
+  const vyMeasured = (current.y - previous.y) / elapsed;
   // Smooth noisy detections rather than jittering the box and speed label.
   const vx = previous.vx * 0.40 + vxMeasured * 0.60;
   const vy = previous.vy * 0.40 + vyMeasured * 0.60;

@@ -5,15 +5,16 @@ import { RoadCalibrationControl } from '../components/analysis/RoadCalibrationCo
 import { freshCalibratedSpeed, updateCalibratedSpeed, roadGroundPoint, type RoadCalibration, type CalibratedSpeedHistory } from '../pipeline/tracker/roadCalibration';
 import { FullscreenFeed } from '../monitoring/FullscreenFeed';
 import { MonitorFeed, type FeedElements, type FeedEvent, type FeedStatus } from '../monitoring/MonitorFeed';
-import { freshMonitorFrame, MIN_SAMPLE_INTERVAL_MS, nextMonitorSlot, STALL_MS } from '../monitoring/schedule';
-import { abruptSceneChange, advanceOpticalTracks, type GrayFrame } from '../pipeline/tracker/opticalTracking';
-import { bridgeMonitorBoxes, grayFromCanvas, monitorBoxes, MAX_HISTORY, OPTICAL_INTERVAL_SEC, OPTICAL_MAX_AI_AGE_SEC } from '../monitoring/overlay';
+import { freshMonitorFrame, MIN_SAMPLE_INTERVAL_MS, nextFocusedMonitorSlot, STALL_MS } from '../monitoring/schedule';
+import { abruptSceneChange, type GrayFrame } from '../pipeline/tracker/opticalTracking';
+import { advanceMonitorTracks, bridgeMonitorBoxes, correctMonitorTracks, grayFromSource, monitorBoxes, MAX_HISTORY, OPTICAL_INTERVAL_SEC } from '../monitoring/overlay';
 import { LiveBoxSmoother } from '../pipeline/rendering/liveBoxSmoother';
 import { projectLiveTracks } from '../pipeline/tracker/liveProjection';
 import { paintMonitorTracks } from '../monitoring/paint';
 import { resolveDeployedModelUrl } from '../services/modelUrl';
 import type { DetectorEvent, DetectorRequest } from '../pipeline/worker/detectorProtocol';
 import type { LiveTrack } from '../pipeline/tracker/liveProjection';
+import type { PersistentTrack } from '../pipeline/tracker/stableVehicles';
 import { useAuthStore } from '../store/auth';
 import '../styles/live-monitoring.css';
 
@@ -24,13 +25,14 @@ type Slot = {
   elements: FeedElements | null; generation: number; status: FeedStatus; mediaTime: number;
   frameAt: number; lastSubmitted: number; submittedMedia: number; sample?: Sample;
   lastResultAt: number; failed: boolean; consecutiveErrors: number; captureSize: string;
-  history: GrayFrame[]; speedHistory: Map<number, CalibratedSpeedHistory>; smoother: LiveBoxSmoother; opticalCost: number; resolution?: string; visualCanvas?: HTMLCanvasElement; grayCanvas?: HTMLCanvasElement;
-  optical?: { aiTime: number; frame: GrayFrame; boxes: LiveTrack[] };
+  history: GrayFrame[]; speedHistory: Map<number, CalibratedSpeedHistory>; smoother: LiveBoxSmoother; opticalCost: number; resolution?: string; grayCanvas?: HTMLCanvasElement;
+  optical?: { frame: GrayFrame; boxes: PersistentTrack[] };
+  stableId: number; stableAssignments: Map<number, number>;
 };
 type Pending = { id: number; slot: number; generation: number; at: number; mediaTime: number; gray: GrayFrame | null };
 const makeSlots = (): Slot[] => MONITOR_SOURCES.map(() => ({
   elements: null, generation: 0, status: 'idle', mediaTime: -1, frameAt: 0,
-  lastSubmitted: -Infinity, submittedMedia: -1, lastResultAt: 0, failed: false, consecutiveErrors: 0, captureSize: "", history: [], speedHistory: new Map(), smoother: new LiveBoxSmoother(), opticalCost: 0
+  lastSubmitted: -Infinity, submittedMedia: -1, lastResultAt: 0, failed: false, consecutiveErrors: 0, captureSize: "", history: [], speedHistory: new Map(), smoother: new LiveBoxSmoother(), opticalCost: 0, stableId: 1, stableAssignments: new Map()
 }));
 const makeTiles = (): TileState[] => MONITOR_SOURCES.map(() => ({ status: 'idle' }));
 const clearCanvas = (canvas?: HTMLCanvasElement | null) => {
@@ -43,8 +45,6 @@ export default function LiveMonitoring({ active = true }: { active?: boolean }) 
 }
 
 export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
-  const [requested, setRequested] = useState(true);
-  const running = requested;
   const activeRef = useRef(active);
   activeRef.current = active;
   const stopRef = useRef<() => void>(() => {});
@@ -52,6 +52,8 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
   const sourceRef = useRef(sources);
   const triedSources = useRef(MONITOR_SOURCES.map(() => new Set<string>()));
   const [enabled, setEnabled] = useState(MONITOR_SOURCES.map(() => true));
+  const running = enabled.some(Boolean);
+  const focusRef = useRef<number | null>(null);
   const [attempts, setAttempts] = useState(MONITOR_SOURCES.map(() => 0));
   const [calibrations, setCalibrations] = useState<(RoadCalibration|null)[]>(MONITOR_SOURCES.map(()=>null));
   const calibrationRef = useRef(calibrations);
@@ -62,7 +64,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     slot.speedHistory.clear();
     if(slot.optical)slot.optical.boxes=slot.optical.boxes.map(t=>({...t,speedKmh:null}));
   }
-  function attachSpeeds(i:number,boxes:LiveTrack[],frame:GrayFrame):LiveTrack[] {
+  function attachSpeeds<T extends LiveTrack>(i:number,boxes:T[],frame:GrayFrame):T[] {
     const calibration=calibrationRef.current[i],slot=slots.current[i];
     if(!calibration)return boxes;
     for(const [id,history] of slot.speedHistory) if(frame.time-(history.points.at(-1)?.time??-Infinity)>2.5)slot.speedHistory.delete(id);
@@ -102,6 +104,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     slot.optical = undefined;
     slot.history = [];
     slot.smoother.clear();
+    slot.stableAssignments.clear();
     slot.speedHistory.clear();
     if (calibrationRef.current[i]) setSlotCalibration(i,null);
     slot.opticalCost = 0;
@@ -112,18 +115,16 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
   }
 
   function stopAll() {
-    setRequested(false);
+    setEnabled(MONITOR_SOURCES.map(() => false));
     setEngine("Standby");
     setEngineError("");
     slots.current.forEach((_, i) => resetSlot(i, 'idle'));
   }
 
   function startAll() {
-    triedSources.current.forEach(set => set.clear());
-    slots.current.forEach((_, i) => resetSlot(i, 'connecting'));
+    enabled.forEach((on,i) => { if (!on) { triedSources.current[i].clear(); resetSlot(i, 'connecting'); } });
     setEnabled(MONITOR_SOURCES.map(() => true));
-    setAttempts(current => current.map(n => n + 1));
-    setRequested(true);
+    setAttempts(current => current.map((n,i) => enabled[i] ? n : n + 1));
   }
 
   function retry(i: number) {
@@ -183,7 +184,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     if (!el) return;
     const previous = slot.history.at(-1);
     const foreground = activeRef.current && !document.hidden;
-    const targetInterval = foreground ? Math.max(OPTICAL_INTERVAL_SEC, Math.min(.15, slot.opticalCost * .004)) : .18;
+    const targetInterval = foreground ? Math.max(OPTICAL_INTERVAL_SEC, Math.min(.12, slot.opticalCost * .003)) : .18;
     if (previous && time - previous.time < targetInterval) {
       const optical = slot.optical;
       if (foreground && optical) {
@@ -203,11 +204,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
       const ratio = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
       const w = Math.round(video.videoWidth * ratio), h = Math.round(video.videoHeight * ratio);
       if (w < 2 || h < 2) return;
-      const canvas = slot.visualCanvas ??= document.createElement('canvas');
-      if (canvas.width !== w) canvas.width = w;
-      if (canvas.height !== h) canvas.height = h;
-      canvas.getContext('2d')?.drawImage(video, 0, 0, w, h);
-      const gray = grayFromCanvas(canvas, time, slot.grayCanvas ??= document.createElement('canvas'));
+      const gray = grayFromSource(video,w,h,time,slot.grayCanvas ??= document.createElement('canvas'));
       if (!gray) return;
       if (previous && abruptSceneChange(previous,gray)) {
         // New scene, same public URL. Do not reuse IDs or calibrated distance.
@@ -218,10 +215,10 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
       if (slot.history.length > MAX_HISTORY) slot.history.shift();
       const optical = slot.optical;
       if (!optical) return;
-      if (time - optical.aiTime > OPTICAL_MAX_AI_AGE_SEC || time < optical.frame.time) {
+      if (time < optical.frame.time) {
         slot.optical = undefined; clearCanvas(el.overlay); return;
       }
-      optical.boxes = attachSpeeds(i,advanceOpticalTracks(optical.boxes, optical.frame, gray),gray);
+      optical.boxes = attachSpeeds(i,advanceMonitorTracks(optical.boxes, optical.frame, gray),gray);
       optical.frame = gray;
       drawOverlay(i, optical.boxes, gray.sourceWidth, gray.sourceHeight, time);
     } catch {
@@ -262,14 +259,14 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     return () => window.removeEventListener('visionguard:stop-monitoring', stop);
   }, []);
   useEffect(() => {
-    window.dispatchEvent(new CustomEvent('visionguard:monitor-status', { detail: { active: requested && enabled.some(Boolean) } }));
+    window.dispatchEvent(new CustomEvent('visionguard:monitor-status', { detail: { active: running } }));
     return () => { window.dispatchEvent(new CustomEvent('visionguard:monitor-status', { detail: { active: false } })); };
-  }, [requested, enabled]);
+  }, [running]);
 
   useEffect(() => {
-    if (!running) return;
+    if (!running) { setEngine('Standby'); setEngineError(''); return; }
     let disposed = false, ready = false, worker: Worker | null = null;
-    let pending: Pending | null = null, captureBusy = false, capturedStarted = 0, cursor = 0;
+    let pending: Pending | null = null, captureBusy = false, capturedStarted = 0, cursor = 0, previousPick: number | null = null;
     let startupAt = performance.now(), initSent = false, gpu = false, lastModelMs = Infinity;
     const slotSamples = [0,0,0,0];
     function failEngine(message: string) {
@@ -349,11 +346,25 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
         const origin = request.gray;
         const rawBoxes = bridgeMonitorBoxes(monitorBoxes(event.tracks, detections), origin, slot.history, slot.mediaTime);
         const current = slot.history.filter(f => f.time > origin.time + .025 && f.time <= slot.mediaTime + .03).at(-1) ?? origin;
-        const boxes=attachSpeeds(request.slot,rawBoxes,current);
-        slot.optical = boxes.length ? { aiTime: origin.time, frame: current, boxes } : undefined;
-        drawOverlay(request.slot, boxes, origin.sourceWidth, origin.sourceHeight);
+        const previous = slot.optical;
+        const existing = previous && Math.abs(previous.frame.time-current.time)<=.025 ? previous.boxes : [];
+        const corrected = correctMonitorTracks(existing, rawBoxes, origin.time, current.time, slot.stableId, slot.stableAssignments);
+        slot.stableId = corrected.nextId;
+        for (const [sourceId, stableId] of corrected.sourceAssignments) {
+          slot.stableAssignments.delete(sourceId);
+          slot.stableAssignments.set(sourceId, stableId);
+        }
+        for (const id of slot.stableAssignments.keys()) {
+          if (slot.stableAssignments.size <= 512) break;
+          slot.stableAssignments.delete(id);
+        }
+        const boxes=attachSpeeds(request.slot,corrected.tracks,current);
+        slot.optical = boxes.length ? { frame: current, boxes } : undefined;
+        drawOverlay(request.slot, projectLiveTracks(boxes,current.time,slot.mediaTime,origin.sourceWidth,origin.sourceHeight),origin.sourceWidth,origin.sourceHeight);
       }
       updateTile(request.slot, { sample, aiError: undefined });
+      // Avoid waiting another full polling interval when GPU work has finished.
+      queueMicrotask(() => void tick());
     }
 
     async function tick() {
@@ -369,7 +380,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
         }
       }
       if (!worker) return;
-      if (!initSent && (now - startupAt >= 2500 || slots.current.every(slot => slot.status === 'live' || slot.status === 'idle'))) {
+      if (!initSent && (now - startupAt >= 1000 || slots.current.some(slot => slot.status === 'live'))) {
         initSent = true;
         startupAt = now;
         worker.postMessage({ type: 'init', modelPath: MODEL_PATH, provider: 'auto' } satisfies DetectorRequest);
@@ -381,9 +392,12 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
         slot.elements && !slot.elements.video.paused && !slot.elements.video.seeking &&
         slot.elements.video.readyState >= 2 && now - slot.frameAt < 2500 &&
         slot.mediaTime > slot.submittedMedia + .001 && now - slot.lastSubmitted >= (activeRef.current && !document.hidden ? MIN_SAMPLE_INTERVAL_MS : 1250));
-      const i = nextMonitorSlot(cursor, eligible.map(Boolean));
-      if (i === null) return;
-      cursor = (i + 1) % slots.current.length;
+      const focus = activeRef.current && !document.hidden ? focusRef.current : null;
+      const pick = nextFocusedMonitorSlot(cursor, eligible.map(Boolean), focus, previousPick);
+      if (pick === null) return;
+      const { index: i, cursor: nextCursor } = pick;
+      cursor = nextCursor;
+      previousPick = i;
       const slot = slots.current[i], video = slot.elements!.video;
       // Do not match tracks across a long sampling gap; keep other channels intact.
       if (slot.submittedMedia >= 0 && slot.mediaTime - slot.submittedMedia > 5) {
@@ -399,6 +413,8 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
         slot.sample = undefined;
         slot.optical = undefined;
         slot.lastResultAt = 0;
+        slot.stableAssignments.clear();
+        slot.smoother.clear();
         clearCanvas(slot.elements?.overlay);
         updateTile(i, { sample: undefined });
       }
@@ -423,7 +439,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
           input.getContext('2d')!.drawImage(video,0,0,input.width,input.height);
           ctx.drawImage(input,0,0,width,height);
         }else ctx.drawImage(video, 0, 0, width, height);
-        request.gray = grayFromCanvas(frame, request.mediaTime, slot.grayCanvas ??= document.createElement('canvas'));
+        request.gray = grayFromSource(input,width,height,request.mediaTime,slot.grayCanvas ??= document.createElement('canvas'));
         bitmap = await createImageBitmap(input);
         if (disposed || !worker || slot.generation !== request.generation || slot.status !== 'live') return;
         pending = request;
@@ -442,7 +458,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     setEngine('Preparing cameras');
     setEngineError('');
     slots.current.forEach((slot, i) => {
-      slot.sample = undefined; slot.optical = undefined; slot.history = []; slot.failed = false; slot.consecutiveErrors = 0;
+      slot.sample = undefined; slot.optical = undefined; slot.history = []; slot.stableAssignments.clear(); slot.failed = false; slot.consecutiveErrors = 0;
       slot.submittedMedia = -1; slot.captureSize = ""; slot.lastResultAt = 0;
       clearCanvas(slot.elements?.overlay);
       updateTile(i, { sample: undefined, aiError: undefined });
@@ -455,7 +471,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
       worker.onmessageerror = () => failEngine('The AI worker returned an unreadable message.');
       startupAt = performance.now();
     } catch (error) { failEngine(String(error)); }
-    const interval = window.setInterval(() => void tick(), 25);
+    const interval = window.setInterval(() => void tick(), 12);
     return () => {
       disposed = true;
       clearInterval(interval);
@@ -473,8 +489,9 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     <header className="vg-monitor-head">
       <div><h1>Live monitoring</h1><p>Observe four public highway feeds with independent vehicle tracking.</p></div>
       <div className="vg-monitor-actions">
-        <button type="button" className="vg-monitor-primary" onClick={requested ? () => stopAll() : startAll}>
-          {requested ? <Pause size={16}/> : <Play size={16}/>} {requested ? 'Stop all feeds' : 'Start monitoring'}
+        {running && enabled.some(on => !on) && <button type="button" onClick={startAll}><Play size={15}/> Start all feeds</button>}
+        <button type="button" className="vg-monitor-primary" onClick={running ? stopAll : startAll}>
+          {running ? <Pause size={16}/> : <Play size={16}/>} {running ? 'Stop all feeds' : 'Start monitoring'}
         </button>
       </div>
     </header>
@@ -501,13 +518,13 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
             <div><h3>{source.name}</h3><p>{source.location} · {source.provider}{tile.resolution ? " · " + tile.resolution : ""}</p></div>
             <span className={'vg-monitor-state state-' + tile.status}><i/>{tile.status === 'live' ? 'Live' : tile.status === 'idle' ? 'Stopped' : tile.status === 'offline' ? 'Offline' : tile.status === 'buffering' ? 'Buffering' : 'Connecting'}</span>
           </div>
-          <FullscreenFeed name={source.name} active={active}>
+          <FullscreenFeed name={source.name} active={active} onExpanded={expanded => { if (expanded) focusRef.current=i; else if (focusRef.current===i) focusRef.current=null; }}>
             <MonitorFeed source={source} enabled={running && enabled[i]} attempt={attempts[i]}
               active={active} register={elements => { slots.current[i].elements = elements; }}
               onStatus={event => feedStatus(i, event)} onFrame={time => feedFrame(i, time)}/>
             {tile.status !== 'live' && <div className={'vg-monitor-empty' + (tile.status === 'buffering' ? ' vg-monitor-buffering' : '')}>
               <Video size={26} strokeWidth={1.3}/><strong>{tile.status === 'offline' ? 'Feed unavailable' : tile.status === 'connecting' ? 'Connecting to ' + source.provider : tile.status === 'buffering' ? 'Waiting for video' : 'Camera stopped'}</strong>
-              <span>{tile.message || (tile.status === 'idle' ? 'Start monitoring to connect.' : 'Waiting for an advancing decoded frame.')}</span>
+              <span>{tile.message || (tile.status === 'idle' ? 'Select a source or start this feed.' : 'Waiting for an advancing decoded frame.')}</span>
             </div>}
             {tile.status === 'live' && <span className="vg-monitor-sample-tag">
               {tile.aiError ? 'AI unavailable' : !sample ? 'Initializing analysis' : sample.detections === 0 ? 'AI · No vehicles detected' : 'AI · ' + sample.detections + ' detected'}
@@ -520,17 +537,17 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
             <div><small>Sample rate</small><strong>{sample?.hz ? sample.hz.toFixed(1) + ' FPS' : '—'}</strong></div>
           </div>
           {sample && Object.keys(sample.classes).length > 0 && <div className="vg-monitor-classes" aria-label="Detected vehicle types">{Object.entries(sample.classes).map(([name, count]) => <span key={name}>{count} {name}{count !== 1 ? 's' : ''}</span>)}</div>}
-          <div className="vg-monitor-calibration"><RoadCalibrationControl key={source.id+':'+slots.current[i].generation} video={()=>slots.current[i].elements?.video??null}
-            value={calibrations[i]} onChange={value=>setSlotCalibration(i,value)} disabled={tile.status!=='live'}/></div>
           {tile.aiError && <p className="vg-monitor-tile-error" role="status">{tile.aiError}</p>}
           <div className="vg-monitor-card-foot">
             <div className="vg-monitor-source-control"><select aria-label={'Camera ' + (i+1) + ' source'} value={source.id} onChange={e => changeSource(i, e.target.value)}>
               {availableMonitorSources(sources, i).map(s => <option key={s.id} value={s.id}>{s.name} · {s.location}</option>)}
             </select><a href={source.catalog} aria-label={source.provider + ' source catalog'} title={source.provider + ' source catalog'} target="_blank" rel="noreferrer"><ExternalLink size={14}/></a></div>
-            {running && <button type="button" onClick={() => tile.status === 'offline' || !enabled[i] || tile.aiError ? retry(i) : pause(i)}>
+            <RoadCalibrationControl key={source.id+':'+slots.current[i].generation} video={()=>slots.current[i].elements?.video??null}
+              value={calibrations[i]} onChange={value=>setSlotCalibration(i,value)} disabled={tile.status!=='live'}/>
+            <button type="button" onClick={() => tile.status === 'offline' || !enabled[i] || tile.aiError ? retry(i) : pause(i)}>
               {tile.status === 'offline' || !enabled[i] || tile.aiError ? <RefreshCw size={14}/> : <Pause size={14}/>}
-              {tile.status === 'offline' || !enabled[i] || tile.aiError ? 'Reconnect' : 'Stop feed'}
-            </button>}
+              {!enabled[i] ? 'Start feed' : tile.status === 'offline' || tile.aiError ? 'Reconnect' : 'Stop feed'}
+            </button>
           </div>
         </article>;
       })}

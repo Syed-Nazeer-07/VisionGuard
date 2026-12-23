@@ -43,16 +43,16 @@ export function paintLiveOverlay(
   }
   if (options.labels) {
     const occupied: Array<{ x: number; y: number; w: number; h: number }> = [];
-    boxes.sort((a, b) => Number(anchors.has(b.track.id)) - Number(anchors.has(a.track.id)) ||
+    boxes.sort((a, b) => Number(!!a.track.provisional) - Number(!!b.track.provisional) ||
       (b.w * b.h - a.w * a.h) || (a.track.id - b.track.id));
     context.font = '600 11px system-ui,sans-serif';
     for (const box of boxes) {
       const labels = vehicleOverlayLabels(box.track);
       const widths = labels.map(label => context.measureText(label).width + 12);
-      const placement = placeLiveLabel(box, bounds, widths, occupied, anchors.get(box.track.id));
+      const placement = placeLiveLabel(box, bounds, widths, occupied, box.track.provisional ? undefined : anchors.get(box.track.id));
       if (!placement) continue;
       const { rect, slot, variant } = placement;
-      anchors.set(box.track.id, { slot, variant, lastSeenMs: time });
+      if (!box.track.provisional) anchors.set(box.track.id, { slot, variant, lastSeenMs: time });
       occupied.push(rect);
       context.fillStyle = 'rgba(7,16,34,.90)';
       context.fillRect(rect.x, rect.y, rect.w, rect.h);

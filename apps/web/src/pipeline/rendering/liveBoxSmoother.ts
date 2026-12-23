@@ -44,6 +44,9 @@ export class LiveBoxSmoother {
   update<T extends LiveTrack>(tracks: readonly T[], mediaTime: number): T[] {
     const next = new Map<number, BoxSample>();
     const displayed = tracks.map(track => {
+      // Negative provisional IDs are frame-local indexes, not identities.
+      // A different vehicle may receive the same index on the next AI frame.
+      if (track.provisional) return track;
       const previous = this.previous.get(track.id);
       const elapsed = previous ? mediaTime - previous.time : Infinity;
       if (!previous || elapsed < 0 || elapsed > MAX_TRACK_AGE_SEC) {

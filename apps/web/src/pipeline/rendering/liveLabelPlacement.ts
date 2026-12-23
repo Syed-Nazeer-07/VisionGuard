@@ -41,12 +41,12 @@ export function placeLiveLabel(
     Number.isFinite(widths[variant]) && widths[variant] > 0 &&
     widths[variant] < bounds.w - 2;
 
-  // Never move a known vehicle's label to another edge to avoid a neighbor.
+  // Keep the established anchor when it is readable and collision-free.
   // The box (not some cached screen coordinate) determines every pixel.
   if (previous && Number.isInteger(previous.slot) && previous.slot >= 0 &&
       previous.slot < 4 && allowed(previous.variant)) {
     const rect = candidate(box, bounds, widths[previous.variant], previous.slot);
-    if (fits(rect, bounds)) return { rect, variant: previous.variant, slot: previous.slot };
+    if (fits(rect, bounds) && !occupied.some(other => overlaps(rect, other))) return { rect, variant: previous.variant, slot: previous.slot };
   }
 
   // Readability first: keep labels inside normal vehicle boxes. Tiny distant
@@ -55,7 +55,7 @@ export function placeLiveLabel(
   const slots = primarySlot === 1 ? [1, 3, 0, 2] : [0, 1, 2, 3];
   const compactFirst = widths.length > 1 && allowed(1) &&
     (!allowed(0) || box.w < widths[0] * .9);
-  const variants = compactFirst ? [1, 0] : [0, 1];
+  const variants = [...(compactFirst ? [1, 0] : [0, 1]), ...widths.slice(2).map((_,i)=>i+2)];
   for (const variant of variants) {
     if (!allowed(variant)) continue;
     for (const slot of slots) {
@@ -65,13 +65,7 @@ export function placeLiveLabel(
       }
     }
   }
-  // Crowded frame: keep the tag attached instead of making it disappear.
-  for (const variant of variants) {
-    if (!allowed(variant)) continue;
-    for (const slot of slots) {
-      const rect = candidate(box, bounds, widths[variant], slot);
-      if (fits(rect, bounds)) return { rect, variant, slot };
-    }
-  }
+  // Keep the actual bounding box, even when a readable label will not fit.
+  // Never hide another vehicle under a stack of overlapping text.
   return null;
 }

@@ -10,16 +10,16 @@ export function paintMonitorTracks(ctx: CanvasRenderingContext2D, tracks: readon
   ctx.lineWidth = 2;
   ctx.font = '600 11px system-ui,sans-serif';
   ctx.strokeStyle = '#50edb1';
-  for (const t of tracks) {
+  for (const t of [...tracks].sort((a,b)=>Number(!!a.provisional)-Number(!!b.provisional)||b.w*b.h-a.w*a.h)) {
     const x = t.x - t.w / 2, y = t.y - t.h / 2;
     if (![x, y, t.w, t.h].every(Number.isFinite) || t.w < 4 || t.h < 4) continue;
-    ctx.strokeStyle = t.provisional ? '#c0d7cf' : '#50edb1';
-    ctx.setLineDash(t.provisional ? [4, 3] : []);
+    ctx.strokeStyle = t.provisional || t.isPredicted ? '#c0d7cf' : '#50edb1';
+    ctx.setLineDash(t.provisional || t.isPredicted ? [4, 3] : []);
     ctx.strokeRect(x, y, t.w, t.h);
     const compact = (t.id > 0 ? prefix + '-' + t.id + ' ' : '') + t.className.toUpperCase();
     const speed = !t.provisional && !t.isPredicted && t.speedKmh != null && Number.isFinite(t.speedKmh) ? ' ≈' + Math.round(t.speedKmh) + ' km/h' : '';
     const label = compact + ' ' + Math.round(t.confidence * 100) + '%' + speed;
-    const labels = [label, compact];
+    const labels = [label, compact + speed, t.className.toUpperCase()];
     const placement = placeLiveLabel({ x, y, w: t.w, h: t.h }, bounds,
       labels.map(l => ctx.measureText(l).width + 10), occupied);
     if (!placement) continue;

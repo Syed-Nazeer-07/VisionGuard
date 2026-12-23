@@ -1745,7 +1745,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
       <section id="vg-analysis-player" className="vg-panel vg-analysis-player-card overflow-hidden" aria-label="Video analysis player">
         <div className="vg-analysis-stage-head">
           <span><ScanLine size={15} aria-hidden="true" /> Video and tracking</span>
-          <span className="vg-analysis-engine-state" role="status">
+          <div className="vg-analysis-stage-actions"><span className="vg-analysis-engine-state" role="status">
             <i aria-hidden="true" data-state={detector === 'downloading' || detector === 'initializing' ? 'loading' : detector} />
             {detector === 'ready' ? 'Detector ready' :
               detector === 'downloading' ? (modelProgress
@@ -1755,7 +1755,8 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
               detector === 'initializing' ? (usingCpuFallback ? 'Initializing YOLO11s on CPU…' :
                 modelCacheHit ? 'Initializing cached YOLO11s…' : 'Initializing YOLO11s…') :
               detector === 'error' ? 'Detector unavailable' : 'Awaiting inference'}
-          </span>
+          </span>{url && <RoadCalibrationControl key={url+':'+filename+':'+generationRef.current} video={() => videoRef.current}
+          value={roadCalibration} onChange={changeCalibration} disabled={!readyVideo}/>}</div>
         </div>
         <CompositePlayer frameRef={playerRef} videoRef={videoRef} source={url} capture={capture}
           ready={readyVideo} playing={playing} analysisPaused={analysisPaused} position={position} duration={duration}
@@ -1869,8 +1870,6 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
             </div>
           )}
         </CompositePlayer>
-        {url && <div className="vg-analysis-recovery-actions"><RoadCalibrationControl key={url+':'+filename+':'+generationRef.current} video={() => videoRef.current}
-          value={roadCalibration} onChange={changeCalibration} disabled={!readyVideo}/></div>}
         {shouldShowDetectorRetry(detector, Boolean(url)) &&
           <div className="vg-analysis-recovery-actions">
             <button type="button" onClick={retryDetector} className="vg-secondary"><RefreshCw size={14}/> Retry detector</button>

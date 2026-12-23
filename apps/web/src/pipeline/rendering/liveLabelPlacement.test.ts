@@ -20,30 +20,18 @@ describe('stable, speed-preserving vehicle labels', () => {
     expect(p).toMatchObject({ variant: 1, slot: 0 });
     expect(p.rect.y).toBe(120);
   });
-  it('never moves an established tag when another vehicle appears beside it', () => {
-    const first = placeLiveLabel(box(100, 140), bounds, [90, 60], [])!;
-    const next = placeLiveLabel(box(110, 140), bounds, [90, 60],
-      [box(110, 142, 90, 18)], first)!;
+  it('preserves the anchor while it is free and moves only to avoid an overlap',()=>{
+    const first=placeLiveLabel(box(100,140),bounds,[90,60],[])!;
+    const next=placeLiveLabel(box(110,140),bounds,[90,60],[],first)!;
     expect(next.slot).toBe(first.slot);
-    expect(next.variant).toBe(first.variant);
-    expect(next.rect.x - first.rect.x).toBe(10);
-    expect(next.rect.y).toBe(first.rect.y);
+    expect(next.rect.x-first.rect.x).toBe(10);
+    const collision=box(110,142,90,18);
+    const crowded=placeLiveLabel(box(110,140),bounds,[90,60],[collision],first)!;
+    expect(collide(crowded.rect,collision)).toBe(false);
   });
-  it('keeps exactly the same anchor as the box moves with the vehicle', () => {
-    const first = placeLiveLabel(box(100, 140), bounds, [105, 70], [])!;
-    const next = placeLiveLabel(box(123, 149), bounds, [105, 70],
-      [box(115, 128, 105, 18)], first)!;
-    expect(next.slot).toBe(first.slot);
-    expect(next.variant).toBe(first.variant);
-    expect(next.rect.x - first.rect.x).toBe(23);
-    expect(next.rect.y - first.rect.y).toBe(9);
-  });
-  it('never switches an established label between full and compact because of crowding', () => {
-    const first = placeLiveLabel(box(100, 140), bounds, [130, 84], [])!;
-    const next = placeLiveLabel(box(102, 140), bounds, [130, 84],
-      [box(99, 117, 130, 18)], first)!;
-    expect(next.variant).toBe(first.variant);
-    expect(next.slot).toBe(first.slot);
+  it('uses a short class-only tag when a longer label will not fit',()=>{
+    const p=placeLiveLabel(box(100,140),bounds,[600,550,38],[])!;
+    expect(p.variant).toBe(2);
   });
   it('new distant vehicles keep the compact version, which still contains speed text', () => {
     const labels = ['#7 CAR ≈45 km/h*', '#7 ≈45 km/h*'];
@@ -62,9 +50,9 @@ describe('stable, speed-preserving vehicle labels', () => {
     const p = placeLiveLabel(box(410, 142, 28, 18),bounds,[130,75],[])!;
     expect(p.rect.x+p.rect.w).toBeLessThanOrEqual(439);
   });
-  it('does not suppress the ID and speed if every candidate overlaps other tags', () => {
+  it('suppresses only the label if every candidate overlaps other tags', () => {
     const p = placeLiveLabel(box(100,140),bounds,[120,80],[bounds]);
-    expect(p).not.toBeNull();
+    expect(p).toBeNull();
   });
   it('rejects unusable geometry safely', () => {
     expect(placeLiveLabel(box(NaN,140),bounds,[90,60],[])).toBeNull();
