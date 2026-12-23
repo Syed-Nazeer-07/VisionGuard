@@ -12,3 +12,9 @@
 .vg-calibration-manual { font-size:12px; margin:8px 0; }
 .vg-calibration-manual summary { cursor:pointer; }
 .vg-calibration-manual .vg-calibration-fields { margin:8px 0; justify-content:flex-start; }
+.vg-road-calibration > .vg-calibration-icon { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; min-width:32px; width:32px; height:32px; min-height:32px; padding:0; border:1px solid transparent; border-radius:6px; background:transparent; color:inherit; cursor:pointer; }
+.vg-road-calibration > .vg-calibration-icon:hover:not(:disabled) { border-color:currentColor; }
+.vg-road-calibration > .vg-calibration-icon:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+.vg-road-calibration > .vg-calibration-icon:disabled { opacity:.38; cursor:default; }
+.vg-analysis-stage-actions { display:flex; align-items:center; gap:9px; margin-left:auto; }
+.vg-analysis-stage-actions .vg-analysis-engine-state { display:inline-flex; align-items:center; gap:7px; }

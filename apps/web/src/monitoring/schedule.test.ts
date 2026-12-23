@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextMonitorSlot, freshMonitorFrame, FRAME_MAX_AGE_MS } from './schedule';
+import { nextMonitorSlot, nextFocusedMonitorSlot, freshMonitorFrame, FRAME_MAX_AGE_MS } from './schedule';
 import { MONITOR_SOURCES, MONITOR_CATALOG, availableMonitorSources } from './sources';
 describe('monitor scheduling and source selection', () => {
   it('visits four eligible feeds fairly without queueing frames', () => {
@@ -10,6 +10,15 @@ describe('monitor scheduling and source selection', () => {
       return next;
     });
     expect(slots).toEqual([0,1,2,3,0,1,2,3]);
+  });
+  it('samples fullscreen twice as often while all other cameras get fair turns',()=>{
+    let cursor=0, previous:number|null=null;
+    const order=Array.from({length:12},()=>{
+      const pick=nextFocusedMonitorSlot(cursor,[true,true,true,true],2,previous)!;
+      cursor=pick.cursor;previous=pick.index;return pick.index;
+    });
+    expect(order).toEqual([2,0,2,1,2,3,2,0,2,1,2,3]);
+    expect(nextFocusedMonitorSlot(2,[true,true,false,true],2,null)?.index).toBe(3);
   });
   it('skips offline sources without blocking healthy feeds', () => {
     expect(nextMonitorSlot(1, [true,false,false,true])).toBe(3);

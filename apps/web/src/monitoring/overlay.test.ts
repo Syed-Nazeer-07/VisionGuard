@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bridgeMonitorBoxes, monitorBoxes, OPTICAL_MAX_AI_AGE_SEC } from './overlay';
+import { bridgeMonitorBoxes, correctMonitorTracks, advanceMonitorTracks, monitorBoxes, OPTICAL_MAX_AI_AGE_SEC } from './overlay';
 import type { GrayFrame } from '../pipeline/tracker/opticalTracking';
 import type { LiveTrack } from '../pipeline/tracker/liveProjection';
 const track: LiveTrack = { id:1, x:50,y:50,w:20,h:20,className:'car',confidence:.85,vx:0,vy:0,motionPxPerSec:null };
@@ -21,4 +21,23 @@ describe('continuous monitor overlays', () => {
     expect(bridgeMonitorBoxes([track],frame(1),[frame(1.1)],1.1)).toHaveLength(0);
     expect(bridgeMonitorBoxes([track],frame(1),[],1+OPTICAL_MAX_AI_AGE_SEC+.01)).toHaveLength(0);
   });
+});
+
+it('retains an independently observed car through one missed AI sample, but not indefinitely',()=>{
+  const previous={...track,id:4,lastDetectedAt:1,lastOpticalAt:1.5,speedKmh:null,speedIsEstimate:true};
+  const kept=correctMonitorTracks([previous],[],1.5,1.5,5,new Map());
+  expect(kept.tracks).toEqual([previous]);
+  expect(correctMonitorTracks([previous],[],3,3,5,new Map()).tracks).toEqual([]);
+  // Predicted-only or provisional tracks never survive a missed AI frame.
+  expect(correctMonitorTracks([{...previous,isPredicted:true}],[],1.5,1.5,5,new Map()).tracks).toEqual([]);
+  expect(correctMonitorTracks([{...previous,provisional:true}],[],1.5,1.5,5,new Map()).tracks).toEqual([]);
+});
+it('uses stable identities across new detector IDs and marks brief optical misses as prediction only',()=>{
+  const first=correctMonitorTracks([], [track],1,1,1,new Map());
+  const next=correctMonitorTracks(first.tracks,[{...track,id:9,x:51}],1.1,1.1,first.nextId,new Map());
+  expect(next.tracks).toHaveLength(1);
+  expect(next.tracks[0].id).toBe(first.tracks[0].id);
+  const missed=advanceMonitorTracks(next.tracks,frame(1.1),frame(1.2));
+  expect(missed[0]).toMatchObject({isPredicted:true,lastOpticalAt:1.1});
+  expect(advanceMonitorTracks(missed,frame(1.2),frame(1.3))).toEqual([]);
 });

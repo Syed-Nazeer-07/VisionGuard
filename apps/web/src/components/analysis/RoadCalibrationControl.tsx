@@ -23,7 +23,7 @@ export function RoadCalibrationControl({ video, value, onChange, disabled = fals
       capture.width=Math.min(960,v.videoWidth);capture.height=Math.round(v.videoHeight*capture.width/v.videoWidth);
       capture.getContext('2d')!.drawImage(v,0,0,capture.width,capture.height);
       setImage({url:capture.toDataURL('image/jpeg',.9),width:capture.width,height:capture.height});
-      setPoints([]);setCoordinate({x:'',y:''});setWidth('');setLength('');setError('');setOpen(true);
+      setPoints(value?.points ?? []);setCoordinate({x:'',y:''});setWidth(value ? String(value.widthMeters) : '');setLength(value ? String(value.lengthMeters) : '');setError('');setOpen(true);
     } catch(e) { setError(e instanceof Error?e.message:String(e)); }
   }
   useEffect(()=>{
@@ -64,9 +64,8 @@ export function RoadCalibrationControl({ video, value, onChange, disabled = fals
     onChange(calibration);close();
   }
   return <div className="vg-road-calibration">
-    <button type="button" className="vg-secondary" disabled={disabled} onClick={begin}
-      title={value?'Change road calibration':'Calibrate speed from measured road distances'}><Ruler size={14}/>{value?'Recalibrate speed':'Calibrate speed'}</button>
-    {value&&<button type="button" className="vg-secondary" onClick={()=>onChange(null)}>Clear calibration</button>}
+    <button type="button" className="vg-calibration-icon" disabled={disabled} onClick={begin}
+      title="Speed calibration" aria-label="Speed calibration"><Ruler size={16} aria-hidden="true"/></button>
     {!open&&error&&<span role="alert">{error}</span>}
     {open&&image&&<dialog ref={dialog} className="vg-calibration-dialog" onCancel={event=>{event.preventDefault();close();}}>
       <header><h2>Calibrate road speed</h2><button type="button" aria-label="Close calibration" onClick={close}><X size={20}/></button></header>
@@ -83,7 +82,7 @@ export function RoadCalibrationControl({ video, value, onChange, disabled = fals
       </div>
       <p>Only vehicles within the selected road area receive calibrated estimates. Clear or recalibrate if the camera moves, zooms or the scene changes. Not an enforcement measurement.</p>
       {error&&<p role="alert">{error}</p>}
-      <footer><button type="button" onClick={close}>Cancel</button><button type="button" className="vg-primary" onClick={save} disabled={points.length!==4||!width||!length}>Apply calibration</button></footer>
+      <footer>{value&&<button type="button" onClick={()=>{onChange(null);close();}}>Clear calibration</button>}<button type="button" onClick={close}>Cancel</button><button type="button" className="vg-primary" onClick={save} disabled={points.length!==4||!width||!length}>Apply calibration</button></footer>
     </dialog>}
   </div>;
 }

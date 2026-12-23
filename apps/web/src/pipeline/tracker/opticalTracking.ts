@@ -136,7 +136,7 @@ function matchFeature(
   let bestDy = 0;
   const cx = Math.round(predictedDx);
   const cy = Math.round(predictedDy);
-  const radius = Math.min(13, search);
+  const radius = Math.min(24, search);
   const sampleCount = (patchRadius + 1) ** 2;
 
   const patchError = (tx: number, ty: number, limit = Infinity) => {
@@ -152,18 +152,27 @@ function matchFeature(
     }
     return sum;
   };
-  for (let dy = cy - radius; dy <= cy + radius; dy++) {
-    const ty = top + dy;
-    if (ty - patchRadius < 0 || ty + patchRadius >= height) continue;
-    for (let dx = cx - radius; dx <= cx + radius; dx++) {
-      const tx = left + dx;
-      if (tx - patchRadius < 0 || tx + patchRadius >= width) continue;
-      const error = patchError(tx, ty, best);
-      if (error < best) {
-        best = error;
-        bestDx = dx;
-        bestDy = dy;
-      }
+  // Preserve dense one-pixel search for ordinary motion. For a long
+  // decoded-frame gap, search a wider area on a two-pixel grid and refine
+  // several independent minima. A wider window is not a looser error gate.
+  const step = radius > 13 ? 2 : 1;
+  const seeds: Array<{dx:number;dy:number;error:number}> = [];
+  const consider = (dx: number,dy: number,coarse: boolean) => {
+    const tx=left+dx,ty=top+dy;
+    if (tx-patchRadius<0||tx+patchRadius>=width||ty-patchRadius<0||ty+patchRadius>=height) return;
+    const limit=coarse ? (seeds.length>=5 ? seeds[seeds.length-1].error : Infinity) : best;
+    const error=patchError(tx,ty,limit);
+    if (error<best) { best=error;bestDx=dx;bestDy=dy; }
+    if (coarse && (seeds.length<5 || error<seeds[seeds.length-1].error)) {
+      seeds.push({dx,dy,error});seeds.sort((a,b)=>a.error-b.error);if(seeds.length>5)seeds.pop();
+    }
+  };
+  for (let dy=cy-radius;dy<=cy+radius;dy+=step) {
+    for (let dx=cx-radius;dx<=cx+radius;dx+=step) consider(dx,dy,step===2);
+  }
+  if (step===2) for (const seed of seeds) {
+    for(let dy=seed.dy-1;dy<=seed.dy+1;dy++)for(let dx=seed.dx-1;dx<=seed.dx+1;dx++) {
+      if(Math.abs(dx-cx)<=radius&&Math.abs(dy-cy)<=radius)consider(dx,dy,false);
     }
   }
   if (best > maxError * sampleCount) return null;
@@ -187,7 +196,8 @@ function matchFeature(
 export function advanceOpticalTracks<T extends LiveTrack>(
   tracks: readonly T[],
   previous: GrayFrame,
-  current: GrayFrame
+  current: GrayFrame,
+  wideFallback = false
 ): T[] {
   const dt = current.time - previous.time;
   if (!Number.isFinite(dt) || dt <= 0 || dt > 0.32 ||
@@ -220,10 +230,15 @@ export function advanceOpticalTracks<T extends LiveTrack>(
     const smallest = isSmallTwoWheeler ? 4.5 : 6;
     if (track.w * sx < smallest || track.h * sy < smallest) continue;
 
-    const predictX = Math.max(-15, Math.min(15, track.vx * sx * dt));
-    const predictY = Math.max(-15, Math.min(15, track.vy * sy * dt));
+    const predictX = Math.max(-36, Math.min(36, track.vx * sx * dt));
+    const predictY = Math.max(-36, Math.min(36, track.vy * sy * dt));
     const patchRadius = Math.max(2, Math.min(4, Math.floor(Math.min(track.w * sx, track.h * sy) / 5)));
-    const search = Math.max(4, Math.min(12, Math.ceil(3 + dt * 50)));
+    const normalSearch = Math.max(4, Math.min(12, Math.ceil(3 + dt * 50)));
+    // A fast, close vehicle can move by >12 thumbnail pixels between
+    // decoded frames. Never apply the larger window to tiny weak targets.
+    const largeTarget = Math.min(track.w * sx, track.h * sy) >= 18;
+    const wideSearch = wideFallback && largeTarget && dt >= .085;
+    const search = wideSearch ? Math.max(normalSearch,Math.min(24,Math.ceil(9+dt*95))) : normalSearch;
     const features: MotionMatch[] = [];
 
     for (const [ox, oy] of FEATURE_OFFSETS) {
@@ -274,6 +289,9 @@ export function advanceOpticalTracks<T extends LiveTrack>(
     }
     const measuredDx = median(consistent.map(f => f.dx));
     const measuredDy = median(consistent.map(f => f.dy));
+    const farMatch = Math.max(Math.abs(measuredDx-predictX),Math.abs(measuredDy-predictY)) > normalSearch;
+    if (farMatch && (consistent.length < 3 || consistent.length < Math.ceil(features.length*.6) ||
+      median(consistent.map(f=>f.error))>12)) continue;
     // If a previously moving vehicle suddenly produces motionless patches,
     // those patches commonly belong to the road underneath a drifting box.
     // Accept zero motion for legitimately stationary/slow tracks; only reject
@@ -319,6 +337,11 @@ export function advanceOpticalTracks<T extends LiveTrack>(
     } as T;
     if (hasExitedVideoFrame(moved, current.sourceWidth, current.sourceHeight)) continue;
     output.push(moved);
+  }
+  if (!wideFallback && dt >= .085) {
+    const seen = new Set(output.map(t=>t.id));
+    const missed = tracks.filter(t=>!seen.has(t.id) && Math.min(t.w*sx,t.h*sy)>=18 && !t.provisional);
+    if (missed.length) output.push(...advanceOpticalTracks(missed,previous,current,true));
   }
   return output;
 }

@@ -154,3 +154,19 @@ it('rejects malformed optical frames and invalid track geometry rather than draw
   expect(advanceOpticalTracks([vehicle], before, { ...after, time: NaN })).toEqual([]);
   expect(advanceOpticalTracks([{ ...vehicle, confidence: NaN }], before, after)).toEqual([]);
 });
+
+it('follows a fast close vehicle that moves outside the old 12-pixel search window',()=>{
+  const target={...vehicle,x:40,y:40,w:24,h:24};
+  // Non-repeating textured image at a known displacement.
+  const textured=(time:number,offset:number):GrayFrame=>{
+    const width=120,height=100,pixels=new Uint8Array(width*height);
+    for(let y=28;y<52;y++)for(let x=28;x<52;x++){
+      pixels[y*width+x+offset]=35+((x*71+y*127+x*y*17)%210);
+    }
+    return {time,width,height,sourceWidth:width,sourceHeight:height,pixels};
+  };
+  const [moved]=advanceOpticalTracks([target],textured(1,0),textured(1.11,18));
+  expect(moved?.id).toBe(target.id);
+  expect(moved.x).toBeCloseTo(58,0);
+  expect(advanceOpticalTracks([target],textured(1,0),textured(1.11,68))).toHaveLength(0);
+});

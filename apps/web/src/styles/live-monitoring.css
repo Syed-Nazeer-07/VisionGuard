@@ -84,7 +84,6 @@
 .vg-monitor-player:fullscreen, .vg-monitor-player.vg-monitor-expanded { width:100%; height:100%; aspect-ratio:auto; background:#07090b; }
 .vg-monitor-player.vg-monitor-expanded { position:fixed; inset:0; z-index:1000; }
 .vg-monitor-player:fullscreen .vg-monitor-fullscreen,.vg-monitor-player.vg-monitor-expanded .vg-monitor-fullscreen { bottom:24px; right:24px; }
-.vg-monitor-calibration { padding:0 14px 9px; }
-.vg-monitor-calibration button { min-height:28px; padding:4px 8px; font-size:11px; }
 .vg-monitor-quality { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
 .vg-monitor-quality label { display:flex; align-items:center; gap:5px; font-size:12px; cursor:pointer; color:var(--vg-text); }
+.vg-monitor-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }

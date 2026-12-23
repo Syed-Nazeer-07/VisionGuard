@@ -93,3 +93,9 @@ it('rejects non-finite or out-of-range detection confidence', () => {
 it('does not compute motion from a non-finite media timestamp', () => {
   expect(calculateMotion({ x: 50, y: 60, h: 28, time: 1, vx: 0, vy: 0 }, vehicle, NaN).motionPxPerSec).toBeNull();
 });
+
+it('does not move the box center merely because the detected vehicle gets taller',()=>{
+  const motion=calculateMotion({x:100,y:60,h:28,time:1,vx:0,vy:0},{x:100,y:60,h:42},1.1);
+  expect(motion.vx).toBe(0);
+  expect(motion.vy).toBe(0);
+});

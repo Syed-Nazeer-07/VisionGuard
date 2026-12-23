@@ -62,6 +62,20 @@ describe('live monitoring dashboard', () => {
       expect(mocks.workers[0].terminate).toHaveBeenCalledTimes(1);
       expect(host.querySelectorAll('[data-enabled="true"]')).toHaveLength(0);
       expect(host.querySelectorAll('.state-idle')).toHaveLength(4);
+      // Changing a camera after Stop all must really connect that camera,
+      // not leave a permanent Connecting label with the player disabled.
+      const select=host.querySelector<HTMLSelectElement>('select')!;
+      const replacement=Array.from(select.options).find(o=>o.value!==select.value)!;
+      act(()=>{select.value=replacement.value;select.dispatchEvent(new Event('change',{bubbles:true}));});
+      expect(host.querySelectorAll('[data-enabled="true"]')).toHaveLength(1);
+      expect(host.querySelectorAll('.state-connecting')).toHaveLength(1);
+      expect(host.querySelectorAll('.state-idle')).toHaveLength(3);
+      expect(mocks.workers).toHaveLength(2);
+      click('Start all feeds');
+      expect(host.querySelectorAll('[data-enabled="true"]')).toHaveLength(4);
+      expect(mocks.workers).toHaveLength(2);
+      expect(host.querySelectorAll('button[aria-label="Speed calibration"]')).toHaveLength(4);
+      expect(host.textContent).not.toContain('Calibrate speed');
     } finally { act(() => root.unmount()); host.remove(); }
   });
 });

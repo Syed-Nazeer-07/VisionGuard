@@ -3,6 +3,8 @@ import type { LiveTrack } from '../pipeline/tracker/liveProjection';
 import { classGroup } from '../pipeline/tracker/matching';
 import { LABELS } from '../pipeline/detector/labels';
 import type { BoundingBox } from '../pipeline/types';
+import { recoverBriefOpticalMisses, reconcileVehicles, type PersistentTrack } from '../pipeline/tracker/stableVehicles';
+import { getIOU } from '../pipeline/tracker/matching';
 
 // Bounded visual history for catching delayed detector results up to the playing video.
 // Each bridge needs real matching pixels. No indefinite velocity-only boxes.
@@ -12,19 +14,25 @@ export const MAX_HISTORY = 48;
 export const MAX_OVERLAY_BOXES = 80;
 
 export function grayFromCanvas(canvas: HTMLCanvasElement, time: number, scratch: HTMLCanvasElement): GrayFrame | null {
-  if (!canvas.width || !canvas.height) return null;
-  const ratio = Math.min(1, 448 / Math.max(canvas.width, canvas.height));
-  const width = Math.max(1, Math.round(canvas.width * ratio));
-  const height = Math.max(1, Math.round(canvas.height * ratio));
+  return grayFromSource(canvas, canvas.width, canvas.height, time, scratch);
+}
+
+/** Read video directly into the bounded grayscale canvas, not video → 640px
+ * RGB canvas → thumbnail. Coordinates still use the model's source space. */
+export function grayFromSource(source: CanvasImageSource, sourceWidth: number, sourceHeight: number, time: number, scratch: HTMLCanvasElement): GrayFrame | null {
+  if (!sourceWidth || !sourceHeight) return null;
+  const ratio = Math.min(1, 448 / Math.max(sourceWidth, sourceHeight));
+  const width = Math.max(1, Math.round(sourceWidth * ratio));
+  const height = Math.max(1, Math.round(sourceHeight * ratio));
   if (scratch.width !== width) scratch.width = width;
   if (scratch.height !== height) scratch.height = height;
   const ctx = scratch.getContext('2d', { willReadFrequently: true });
   if (!ctx) return null;
-  ctx.drawImage(canvas, 0, 0, width, height);
+  ctx.drawImage(source, 0, 0, width, height);
   const rgba = ctx.getImageData(0, 0, width, height).data;
   const pixels = new Uint8Array(width * height);
   for (let i = 0; i < pixels.length; i++) pixels[i] = (77 * rgba[i * 4] + 150 * rgba[i * 4 + 1] + 29 * rgba[i * 4 + 2]) >>> 8;
-  return { time, width, height, sourceWidth: canvas.width, sourceHeight: canvas.height, pixels };
+  return { time, width, height, sourceWidth, sourceHeight, pixels };
 }
 
 function overlap(a: Pick<LiveTrack, 'x'|'y'|'w'|'h'>, b: BoundingBox) {
@@ -56,4 +64,33 @@ export function bridgeMonitorBoxes(boxes: LiveTrack[], origin: GrayFrame, histor
   }
   // Exact sampled geometry is allowed briefly; after that it needs current pixel evidence.
   return currentTime - previous.time <= .22 ? boxes : [];
+}
+
+
+/** Reconcile detector results only with independently pixel-matched boxes on
+ * the same frame. A missed detector frame must not erase a real vehicle that
+ * optical tracking is still following. Each camera owns its own identity map. */
+export function correctMonitorTracks(existing: readonly PersistentTrack[], candidates: readonly LiveTrack[],
+  detectedAt: number, currentTime: number, nextId: number, assignments: ReadonlyMap<number,number>) {
+  const result = reconcileVehicles(existing.filter(t => !t.provisional), candidates.filter(t => !t.provisional),
+    currentTime, nextId, assignments);
+  const updatedIds = new Set(result.sourceAssignments.values());
+  const confirmed = result.tracks.map(track => updatedIds.has(track.id) ?
+    { ...track, lastDetectedAt: detectedAt } : track);
+  const provisional: PersistentTrack[] = candidates.filter(t=>t.provisional && !t.isPredicted &&
+    !confirmed.some(old=>getIOU(old,t) >= .55)).map(t=>({
+    ...t,lastDetectedAt:detectedAt,lastOpticalAt:currentTime,speedKmh:null,speedIsEstimate:true
+  }));
+  return { ...result, tracks: [...confirmed,...provisional] };
+}
+
+/** A short display-only bridge withstands one optical miss; provisional
+ * boxes never get prediction-only extensions. All retained tracks still
+ * expire individually from their last genuine detector observation. */
+export function advanceMonitorTracks(tracks: readonly PersistentTrack[], previous: GrayFrame, current: GrayFrame) {
+  const recent = tracks.filter(t=>current.time-t.lastDetectedAt<=OPTICAL_MAX_AI_AGE_SEC);
+  const observed = advanceOpticalTracks(recent,previous,current);
+  const retained = recoverBriefOpticalMisses(recent.filter(t=>!t.provisional),
+    observed.filter(t=>!t.provisional),previous.time,current.time,current.sourceWidth,current.sourceHeight);
+  return [...retained,...observed.filter(t=>t.provisional)];
 }

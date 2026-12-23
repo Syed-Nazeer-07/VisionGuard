@@ -78,3 +78,10 @@ it('bounds displayed size error for an approaching or receding vehicle without m
   expect(shrunk.w).toBeLessThanOrEqual(77);
   expect(shrunk.h).toBeLessThanOrEqual(46.2);
 });
+
+it('does not smooth frame-local provisional IDs across unrelated vehicles',()=>{
+  const smoother=new LiveBoxSmoother();
+  smoother.update([{...car,id:-1,provisional:true}],0);
+  const replacement={...car,id:-1,provisional:true,x:400};
+  expect(smoother.update([replacement],.04)).toEqual([replacement]);
+});
