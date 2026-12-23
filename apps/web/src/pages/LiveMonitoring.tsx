@@ -11,6 +11,7 @@ import { advanceMonitorTracks, bridgeMonitorBoxes, correctMonitorTracks, grayFro
 import { LiveBoxSmoother } from '../pipeline/rendering/liveBoxSmoother';
 import { projectLiveTracks } from '../pipeline/tracker/liveProjection';
 import { paintMonitorTracks } from '../monitoring/paint';
+import { trafficDetailDue, updatePrimaryInferenceMs } from '../pipeline/detector/detailCadence';
 import { resolveDeployedModelUrl } from '../services/modelUrl';
 import type { DetectorEvent, DetectorRequest } from '../pipeline/worker/detectorProtocol';
 import type { LiveTrack } from '../pipeline/tracker/liveProjection';
@@ -27,12 +28,12 @@ type Slot = {
   lastResultAt: number; failed: boolean; consecutiveErrors: number; captureSize: string;
   history: GrayFrame[]; speedHistory: Map<number, CalibratedSpeedHistory>; smoother: LiveBoxSmoother; opticalCost: number; resolution?: string; grayCanvas?: HTMLCanvasElement;
   optical?: { frame: GrayFrame; boxes: PersistentTrack[] };
-  stableId: number; stableAssignments: Map<number, number>;
+  stableId: number; stableAssignments: Map<number, number>; sampleOrdinal: number;
 };
-type Pending = { id: number; slot: number; generation: number; at: number; mediaTime: number; gray: GrayFrame | null };
+type Pending = { id: number; slot: number; generation: number; at: number; mediaTime: number; gray: GrayFrame | null; detail: boolean };
 const makeSlots = (): Slot[] => MONITOR_SOURCES.map(() => ({
   elements: null, generation: 0, status: 'idle', mediaTime: -1, frameAt: 0,
-  lastSubmitted: -Infinity, submittedMedia: -1, lastResultAt: 0, failed: false, consecutiveErrors: 0, captureSize: "", history: [], speedHistory: new Map(), smoother: new LiveBoxSmoother(), opticalCost: 0, stableId: 1, stableAssignments: new Map()
+  lastSubmitted: -Infinity, submittedMedia: -1, lastResultAt: 0, failed: false, consecutiveErrors: 0, captureSize: "", history: [], speedHistory: new Map(), smoother: new LiveBoxSmoother(), opticalCost: 0, stableId: 1, stableAssignments: new Map(), sampleOrdinal: 0
 }));
 const makeTiles = (): TileState[] => MONITOR_SOURCES.map(() => ({ status: 'idle' }));
 const clearCanvas = (canvas?: HTMLCanvasElement | null) => {
@@ -98,6 +99,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     slot.submittedMedia = -1;
     slot.captureSize = "";
     slot.lastResultAt = 0;
+    slot.sampleOrdinal = 0;
     slot.sample = undefined;
     slot.failed = false;
     slot.consecutiveErrors = 0;
@@ -267,8 +269,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     if (!running) { setEngine('Standby'); setEngineError(''); return; }
     let disposed = false, ready = false, worker: Worker | null = null;
     let pending: Pending | null = null, captureBusy = false, capturedStarted = 0, cursor = 0, previousPick: number | null = null;
-    let startupAt = performance.now(), initSent = false, gpu = false, lastModelMs = Infinity;
-    const slotSamples = [0,0,0,0];
+    let startupAt = performance.now(), initSent = false, gpu = false, primaryModelMs = Infinity;
     function failEngine(message: string) {
       if (disposed) return;
       ready = false;
@@ -331,7 +332,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
         return;
       }
       slot.consecutiveErrors = 0;
-      lastModelMs=event.modelRunMs;
+      primaryModelMs=updatePrimaryInferenceMs(primaryModelMs,event.modelRunMs,request.detail);
       const now = performance.now();
       const detections = event.detections ?? [];
       const classes: Record<string, number> = {};
@@ -422,7 +423,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
       const frame = document.createElement('canvas');
       frame.width = width; frame.height = height;
       const request: Pending = { id: ++sequence.current, slot: i, generation: slot.generation,
-        at: now, mediaTime: slot.mediaTime, gray: null };
+        at: now, mediaTime: slot.mediaTime, gray: null, detail: false };
       slot.lastSubmitted = now;
       slot.submittedMedia = request.mediaTime;
       captureBusy = true;
@@ -431,7 +432,8 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
       try {
         const ctx = frame.getContext('2d');
         if (!ctx) throw new Error('Canvas unavailable.');
-        const detail=activeRef.current && !document.hidden && (detailRef.current || (gpu && lastModelMs<=100 && (++slotSamples[i])%4===0));
+        const detail=activeRef.current && !document.hidden && trafficDetailDue(gpu?'webgpu':'wasm',primaryModelMs,++slot.sampleOrdinal,detailRef.current);
+        request.detail = detail;
         let input=frame;
         if(detail && Math.max(video.videoWidth,video.videoHeight)>640){
           const scale=Math.min(1,1280/Math.max(video.videoWidth,video.videoHeight));
@@ -459,7 +461,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     setEngineError('');
     slots.current.forEach((slot, i) => {
       slot.sample = undefined; slot.optical = undefined; slot.history = []; slot.stableAssignments.clear(); slot.failed = false; slot.consecutiveErrors = 0;
-      slot.submittedMedia = -1; slot.captureSize = ""; slot.lastResultAt = 0;
+      slot.submittedMedia = -1; slot.captureSize = ""; slot.lastResultAt = 0; slot.sampleOrdinal = 0;
       clearCanvas(slot.elements?.overlay);
       updateTile(i, { sample: undefined, aiError: undefined });
     });
