@@ -3,7 +3,6 @@ import { createScene, drawScene, stepScene, type Kind } from './highwayScene';
 
 export type { Kind };
 
-export type Kind = 'car' | 'truck' | 'bus' | 'motorcycle';
 
 export function Highway({ filter }: { filter: Kind | 'all' }) {
   const ref = useRef<HTMLCanvasElement>(null);
