@@ -15,6 +15,7 @@ export class TwoWheelerAssociator {
     box: BoundingBox;
     seenAt: number;
     sightings: number;
+    vx: number; vy: number;
   }> = [];
 
   reset() {
@@ -38,8 +39,10 @@ export class TwoWheelerAssociator {
         if (classChanged && getIOU(observation.box, box) < .65) continue;
         const dt = mediaTime - observation.seenAt;
         if (dt < 0 || dt > 2.3) continue;
-        const distance = Math.hypot(box.x - observation.box.x, box.y - observation.box.y);
-        const radius = Math.max(26, Math.max(box.w, box.h) * 2.5 + dt * 72);
+        const horizon = Math.min(.45, dt);
+        const distance = Math.hypot(box.x - observation.box.x - horizon * observation.vx,
+          box.y - observation.box.y - horizon * observation.vy);
+        const radius = Math.max(18, Math.max(box.w, box.h) * 1.35 + Math.min(dt, .6) * 55);
         const ratio = Math.max(box.w / observation.box.w, observation.box.w / box.w,
           box.h / observation.box.h, observation.box.h / box.h);
         if (ratio > 2.5 || distance > radius) continue;
@@ -51,7 +54,7 @@ export class TwoWheelerAssociator {
       }
 
       const observation = bestIndex >= 0 ? this.observations[bestIndex] : {
-        id: this.nextId--, box, seenAt: mediaTime, sightings: 0
+        id: this.nextId--, box, seenAt: mediaTime, sightings: 0, vx: 0, vy: 0
       };
       if (bestIndex < 0) {
         this.observations.push(observation);
@@ -60,6 +63,8 @@ export class TwoWheelerAssociator {
       const delta = mediaTime - observation.seenAt;
       const vx = delta > .04 && delta < 2.3 ? (box.x - observation.box.x) / delta : 0;
       const vy = delta > .04 && delta < 2.3 ? (box.y - observation.box.y) / delta : 0;
+      observation.vx = vx;
+      observation.vy = vy;
       observation.box = box;
       observation.seenAt = mediaTime;
       observation.sightings++;

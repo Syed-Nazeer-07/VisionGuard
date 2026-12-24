@@ -7,7 +7,7 @@ const ANCHORS = 8400;
 // Do not change thresholds for cars, buses or trucks while recovering tiny bikes.
 const MOTORCYCLE_CONFIDENCE = 0.28;
 const BICYCLE_CONFIDENCE = 0.33;
-const MAX_SELECTED_VEHICLES = 80;
+export const MAX_SELECTED_VEHICLES = 160;
 const VEHICLE_CLASSES = [...VEHICLE_CLASS_IDS];
 export function vehicleConfidenceThreshold(classId: number) {
   return classId === 3 ? MOTORCYCLE_CONFIDENCE : classId === 1 ? BICYCLE_CONFIDENCE : .43;
@@ -158,7 +158,7 @@ export function decodeTrafficVehicles(
   // Apply the output budget AFTER suppression, not to raw overlapping
   // anchors. A single object can otherwise exhaust the candidate budget
   // before a distinct vehicle of the same class is considered. This loop
-  // remains bounded by 8400 anchors × 80 accepted vehicles.
+  // remains bounded by 8400 anchors × MAX_SELECTED_VEHICLES accepted vehicles.
   candidates.sort((a, b) => b.prob - a.prob);
   const selected: BoundingBox[] = [];
   for (const candidate of candidates) {

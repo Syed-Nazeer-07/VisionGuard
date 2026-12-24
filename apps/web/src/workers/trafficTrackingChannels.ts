@@ -24,7 +24,7 @@ class TrafficTrackingChannel {
       this.motorIds.set(track.id, {id, time: mediaTime});
       return {...track, id, associationConfirmed: true};
     });
-    const tracks = this.tracker.update(boxes.filter(box => box.classId !== 1 && box.classId !== 3))
+    const tracks = this.tracker.update(boxes.filter(box => box.classId !== 1 && box.classId !== 3), mediaTime)
       .filter(track => track.observationType === 'detection').map(track => {
         const velocity = calculateMotion(this.observations.get(track.trackId), track, mediaTime);
         this.observations.set(track.trackId, {

@@ -13,10 +13,17 @@ export class ByteTracker {
   public matchThreshold: number = 0.2;
   public maxTimeLost: number = 30;
 
-  update(detections: BoundingBox[]): TrackedObject[] {
-    // 1. Predict new locations for all current tracks
-    for (const t of this.tracks) {
-      t.predict();
+  private previousTime?: number;
+
+  update(detections: BoundingBox[], mediaTime?: number): TrackedObject[] {
+    // Velocity units are pixels per 100 ms when operating on media timestamps.
+    const elapsed = mediaTime === undefined || this.previousTime === undefined ? 0 : mediaTime - this.previousTime;
+    if (elapsed < 0 || elapsed > 1.25) this.tracks = [];
+    this.previousTime = mediaTime;
+    for (const t of this.tracks) t.predict(elapsed > 0 ? Math.max(.01, elapsed * 10) : 1, elapsed);
+    if (mediaTime !== undefined) {
+      this.tracks = this.tracks.filter(t => t.secondsSinceHit <= 1.25 &&
+        (t.state !== 'Lost' || t.timeSinceUpdate <= 12));
     }
 
     // 2. Separate detections into high and low confidence
@@ -66,7 +73,7 @@ export class ByteTracker {
     const recoveredLostIndices = new Set(thirdMatch.matches.map(([lostIdx]) => lostIdx));
     for (let i = 0; i < lostTracks.length; i++) {
       if (!recoveredLostIndices.has(i)) {
-        if (lostTracks[i].timeSinceUpdate > this.maxTimeLost) {
+        if (mediaTime === undefined && lostTracks[i].timeSinceUpdate > this.maxTimeLost) {
           lostTracks[i].markRemoved();
         }
       }
@@ -147,6 +154,7 @@ export class ByteTracker {
 
   reset() {
     this.tracks = [];
+    this.previousTime = undefined;
     Track.nextId = 1;
   }
 }

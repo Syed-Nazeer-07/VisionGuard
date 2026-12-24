@@ -237,7 +237,7 @@ export function advanceOpticalTracks<T extends LiveTrack>(
     // A fast, close vehicle can move by >12 thumbnail pixels between
     // decoded frames. Never apply the larger window to tiny weak targets.
     const largeTarget = Math.min(track.w * sx, track.h * sy) >= 18;
-    const wideSearch = wideFallback && largeTarget && dt >= .085;
+    const wideSearch = wideFallback && largeTarget && dt >= .045;
     const search = wideSearch ? Math.max(normalSearch,Math.min(24,Math.ceil(9+dt*95))) : normalSearch;
     const features: MotionMatch[] = [];
 
@@ -301,6 +301,7 @@ export function advanceOpticalTracks<T extends LiveTrack>(
     // A prediction cannot become a new stationary pixel observation; a
     // moving textured object must provide actual measurable displacement.
     if (reacquiring && measuredPixels < 1) continue;
+    if (expectedPixels >= 2 && measuredPixels < .45 && !isSmallTwoWheeler) continue;
     if (expectedPixels >= 3.5 && measuredPixels <= 1 &&
         measuredPixels < expectedPixels * .30) continue;
     // A large backwards optical jump against a strong recent trajectory is
@@ -308,6 +309,18 @@ export function advanceOpticalTracks<T extends LiveTrack>(
     if (expectedPixels >= 4 && measuredPixels >= 2 &&
         (measuredDx * predictX + measuredDy * predictY) <
           -.4 * expectedPixels * measuredPixels) continue;
+    // Verify uncertain motion in reverse before trusting a patch on a
+    // different vehicle or renewing a prediction over background texture.
+    if (reacquiring || weakAssociation || farMatch || wideFallback) {
+      let verified = 0;
+      for (const feature of consistent) {
+        const reverse = matchFeature(current, previous, feature.x + feature.dx, feature.y + feature.dy,
+          -feature.dx, -feature.dy, 3, patchRadius, 16, 24);
+        if (reverse && Math.hypot(reverse.dx + feature.dx, reverse.dy + feature.dy) <= 1.6) verified++;
+        if (verified >= 2) break;
+      }
+      if (verified < 2) continue;
+    }
     const moveX = measuredDx / sx;
     const moveY = measuredDy / sy;
     const newX = track.x + moveX;
@@ -338,7 +351,7 @@ export function advanceOpticalTracks<T extends LiveTrack>(
     if (hasExitedVideoFrame(moved, current.sourceWidth, current.sourceHeight)) continue;
     output.push(moved);
   }
-  if (!wideFallback && dt >= .085) {
+  if (!wideFallback && dt >= .045) {
     const seen = new Set(output.map(t=>t.id));
     const missed = tracks.filter(t=>!seen.has(t.id) && Math.min(t.w*sx,t.h*sy)>=18 && !t.provisional);
     if (missed.length) output.push(...advanceOpticalTracks(missed,previous,current,true));

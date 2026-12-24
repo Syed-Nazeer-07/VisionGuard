@@ -81,7 +81,7 @@ export function matchDetectionsToTracks(
     costMatrix.push(row);
   }
 
-  const assignments = munkres(costMatrix);
+  const assignments = assignNearby(costMatrix, invalidCost);
   const matches: [number, number][] = [];
   const unmatchedTracks = new Set(tracks.map((_, i) => i));
   const unmatchedDetections = new Set(detections.map((_, i) => i));
@@ -100,4 +100,49 @@ export function matchDetectionsToTracks(
     unmatchedTracks: Array.from(unmatchedTracks),
     unmatchedDetections: Array.from(unmatchedDetections)
   };
+}
+
+/** Solve only connected groups of admissible edges. A distant car with one
+ * possible match should never inflate a crowded intersection's cost matrix. */
+export function assignNearby(costs: number[][], invalid: number): [number, number][] {
+  const byColumn = new Map<number, number[]>();
+  const edges = costs.map((row, i) => {
+    const columns: number[] = [];
+    row.forEach((cost, j) => {
+      if (!(cost < invalid)) return;
+      columns.push(j);
+      const rows = byColumn.get(j) ?? [];
+      rows.push(i);
+      byColumn.set(j, rows);
+    });
+    return columns;
+  });
+  const seen = new Set<number>();
+  const pairs: [number, number][] = [];
+  for (let i = 0; i < edges.length; i++) {
+    if (seen.has(i) || !edges[i].length) continue;
+    const rows = [i], columns = new Set<number>();
+    seen.add(i);
+    for (const row of rows) {
+      for (const col of edges[row]) {
+        if (columns.has(col)) continue;
+        columns.add(col);
+        for (const next of byColumn.get(col)!) {
+          if (seen.has(next)) continue;
+          seen.add(next);
+          rows.push(next);
+        }
+      }
+    }
+    const cols = Array.from(columns);
+    if (rows.length === 1 && cols.length === 1) {
+      pairs.push([i, cols[0]]);
+      continue;
+    }
+    const matrix = rows.map(row => cols.map(col => costs[row][col]));
+    for (const [r, k] of munkres(matrix)) {
+      if (matrix[r]?.[k] < invalid) pairs.push([rows[r], cols[k]]);
+    }
+  }
+  return pairs;
 }

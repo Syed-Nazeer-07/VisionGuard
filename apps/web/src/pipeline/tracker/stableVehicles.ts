@@ -1,11 +1,12 @@
 import { hasExitedVideoFrame, type LiveTrack } from './liveProjection';
-import { getIOU } from './matching';
+import { assignNearby, getIOU } from './matching';
 
 export interface PersistentTrack extends LiveTrack {
   lastDetectedAt: number;
   speedKmh: number | null;
   speedIsEstimate: boolean;
   classVotes?: Record<string, number>;
+  pendingClass?: string;
   /** Most recent frame with a reliable visual match (not a predicted position). */
   lastOpticalAt?: number;
   /** Short-lived prediction is display-only and must not drive measured speed. */
@@ -81,7 +82,7 @@ export function chooseHeavyVehicleLabel(
 /**
  * Match YOLO's newly detected vehicles to the optically tracked objects
  * already visible on the SAME display frame, never to 1-second-old boxes.
- * Greedy one-to-one matching prevents two nearby cars taking the same ID.
+ * Component-wise one-to-one matching prevents two nearby cars taking the same ID.
  */
 export function reconcileVehicles(
   existing: readonly PersistentTrack[],
@@ -89,6 +90,7 @@ export function reconcileVehicles(
   mediaTime: number,
   nextId: number,
   knownSourceIds: ReadonlyMap<number, number> = new Map(),
+  captureTime = mediaTime,
 ): { tracks: PersistentTrack[]; nextId: number; sourceAssignments: Map<number, number> } {
   // Predicted boxes are display-only and must never be interpreted as a
   // fresh YOLO/optical observation during identity reconciliation. Otherwise
@@ -106,19 +108,21 @@ export function reconcileVehicles(
     (track.id >= 0 || classFamily(track.className) === 'two-wheeler') &&
     Number.isFinite(track.confidence) && track.confidence >= 0 && track.confidence <= 1 &&
     finiteTrack(track) && !track.isPredicted);
-  const options: { previous: number; current: number; score: number }[] = [];
-  existing.forEach((old, previous) => {
-    viable.forEach((candidate, current) => {
-      const score = compatibility(old, candidate);
-      if (score > -1) options.push({ previous, current, score });
-    });
-  });
-  options.sort((a, b) => b.score - a.score);
+  const invalid = Math.min(existing.length, viable.length) + 1;
+  const costs = existing.map(old => viable.map(candidate => {
+    if (Math.abs(old.x-candidate.x) > Math.max(9, old.w+candidate.w) ||
+        Math.abs(old.y-candidate.y) > Math.max(9, old.h+candidate.h)) return invalid;
+    const score = compatibility(old, candidate);
+    if (score <= -1) return invalid;
+    // A previous detector ID breaks close ties, never overrides geometry.
+    const bonus = knownSourceIds.get(candidate.id) === old.id ? .2 : 0;
+    return (3.2 - score - bonus) / 4.2;
+  }));
   const usedOld = new Set<number>();
   const usedNew = new Set<number>();
   const assigned: PersistentTrack[] = [];
   const sourceAssignments = new Map<number, number>();
-  for (const { previous, current } of options) {
+  for (const [previous, current] of assignNearby(costs, invalid)) {
     if (usedOld.has(previous) || usedNew.has(current)) continue;
     const before = existing[previous];
     const after = viable[current];
@@ -127,7 +131,9 @@ export function reconcileVehicles(
     sourceAssignments.set(after.id, before.id);
     // A gradual correction avoids the huge visual leap when YOLO finally
     // finishes the frame that optical flow has already advanced through.
-    const correction = .55;
+    const displacement = Math.hypot(before.x-after.x, before.y-after.y);
+    const correction = before.isPredicted ? 1 :
+      displacement > Math.min(after.w,after.h)*.12 ? .9 : .65;
     const mix = (x: number, y: number) => x + correction * (y - x);
     // Correct moderate detector-confirmed size changes promptly, while
     // retaining the original conservative limit for extreme box jumps.
@@ -135,8 +141,11 @@ export function reconcileVehicles(
       after.h / before.h, before.h / after.h);
     const smoothSize = (oldValue: number, observed: number) => {
       if (observedScale <= 1.5) return oldValue + .65 * (observed - oldValue);
-      const bounded = Math.max(oldValue * .78, Math.min(oldValue * 1.22, observed));
-      return oldValue + .28 * (bounded - oldValue);
+      if (before.className !== after.className && !after.associationConfirmed) {
+        return oldValue + .06 * (observed-oldValue);
+      }
+      const bounded = Math.max(oldValue * .66, Math.min(oldValue * 1.5, observed));
+      return oldValue + .72 * (bounded - oldValue);
     };
     // For buses/trucks, smooth the actual class probabilities instead of
     // inventing a label from the colour of a vehicle's roof or trailer.
@@ -146,26 +155,34 @@ export function reconcileVehicles(
     const simpleVotes = Object.fromEntries(Object.entries(oldVotes).map(([key, value]) => [key, value * .84]));
     simpleVotes[after.className] = (simpleVotes[after.className] ?? 0) + after.confidence;
     const votes = heavy?.votes ?? simpleVotes;
-    const label = heavy?.label ??
+    const winner = heavy?.label ??
       Object.entries(votes).sort((a, b) => b[1] - a[1])[0][0];
+    // Require support from consecutive classifications before changing a
+    // visible label. Ambiguous initial heavy labels may resolve immediately.
+    const pendingClass = before.className !== 'bus/truck' && winner !== before.className &&
+      before.pendingClass !== winner ? winner : undefined;
+    const label = pendingClass ? before.className : winner;
     assigned.push({
       ...after,
+      pendingClass,
       id: before.id,
+      sourceTrackId: after.id,
       className: label,
       classVotes: votes,
       x: mix(before.x, after.x),
       y: mix(before.y, after.y),
       w: smoothSize(before.w, after.w),
       h: smoothSize(before.h, after.h),
-      vx: before.vx,
-      vy: before.vy,
+      vx: before.isPredicted ? after.vx : before.vx,
+      vy: before.isPredicted ? after.vy : before.vy,
       speedKmh: before.speedKmh,
       speedIsEstimate: true,
       lastOpticalAt: mediaTime,
       isPredicted: false,
-      lastDetectedAt: mediaTime
+      lastDetectedAt: captureTime
     });
   }
+  const inUse = new Set(assigned.map(track => track.id));
   viable.forEach((candidate, index) => {
     if (usedNew.has(index) || candidate.isPredicted) return;
     // A predicted-only box cannot establish a fresh vehicle ID.
@@ -174,13 +191,14 @@ export function reconcileVehicles(
     // If optical tracking temporarily lost this car, reuse the ID that the
     // persistent detector assigned it earlier rather than creating a new tag.
     const remembered = knownSourceIds.get(candidate.id);
-    const inUse = new Set(assigned.map(track => track.id));
     const persistentId = remembered !== undefined && !inUse.has(remembered)
       ? remembered : nextId++;
+    inUse.add(persistentId);
     sourceAssignments.set(candidate.id, persistentId);
     assigned.push({
       ...candidate,
       id: persistentId,
+      sourceTrackId: candidate.id,
       speedKmh: null,
       speedIsEstimate: true,
       className: candidate.classScores
@@ -190,7 +208,7 @@ export function reconcileVehicles(
         : { [candidate.className]: candidate.confidence * 2 },
       lastOpticalAt: mediaTime,
       isPredicted: false,
-      lastDetectedAt: mediaTime
+      lastDetectedAt: captureTime
     });
   });
   // Keep a missed YOLO track only if fresh optical evidence still sees it.
@@ -229,6 +247,8 @@ export function updateScreenSpeed(
   const previousPoint = history.points[history.points.length - 1];
   if (previousPoint && (mediaTime < previousPoint.time ||
       mediaTime - previousPoint.time > 2.4 ||
+      (mediaTime - previousPoint.time > .25 &&
+        Math.hypot(point.x-previousPoint.x, point.y-previousPoint.y) > 2.5 * track.w) ||
       (history.scaleClass !== undefined && history.scaleClass !== scaleClass))) {
     return { history: { points: [point], smoothedKmh: null, scaleClass }, kmh: null };
   }
@@ -308,8 +328,13 @@ export function recoverBriefOpticalMisses(
   if (!(elapsed > 0 && elapsed <= .25)) return result;
   for (const track of previous) {
     if (present.has(track.id)) continue;
+    if (track.provisional) continue;
     const sinceReliable = mediaTime - (track.lastOpticalAt ?? track.lastDetectedAt);
-    if (sinceReliable < 0 || sinceReliable > .17) continue;
+    const exiting = (track.vy > 0 && track.y + track.h * .75 >= frameHeight) ||
+      (track.vy < 0 && track.y < track.h * .75) ||
+      (track.vx > 0 && track.x + track.w * .75 >= frameWidth) ||
+      (track.vx < 0 && track.x < track.w * .75);
+    if (exiting || sinceReliable < 0 || sinceReliable > .17) continue;
     const velocityLimit = Math.max(110, Math.max(track.w, track.h) * 2.5);
     const rawSpeed = Math.hypot(track.vx, track.vy);
     const scale = rawSpeed > velocityLimit ? velocityLimit / rawSpeed : 1;

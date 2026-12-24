@@ -1,3 +1,4 @@
+import { MAX_SELECTED_VEHICLES } from '../pipeline/detector/liveVehicles';
 import type { LiveTrack } from '../pipeline/tracker/liveProjection';
 import type { BoundingBox } from '../pipeline/types';
 
@@ -29,14 +30,14 @@ const validDimension = (value: number | null | undefined): number | null =>
 
 function copyDetectorCandidates(sample: QualityInference): BoundingBox[] | null {
   if (!sample.detections || sample.detections.length !== sample.detectionCount ||
-      sample.detections.length > 80) return null;
+      sample.detections.length > MAX_SELECTED_VEHICLES) return null;
   const candidates: BoundingBox[] = [];
   for (const box of sample.detections) {
     if (![box.x, box.y, box.w, box.h, box.prob].every(Number.isFinite) ||
         box.w <= 0 || box.h <= 0 || box.prob < 0 || box.prob > 1 ||
         !Number.isSafeInteger(box.classId) || !box.className.trim()) return null;
     candidates.push({ x:box.x, y:box.y, w:box.w, h:box.h, prob:box.prob,
-      classId:box.classId, className:box.className });
+      classId:box.classId, className:box.className, ...(box.classScores ? {classScores:{...box.classScores}} : {}) });
   }
   return candidates;
 }
@@ -93,6 +94,7 @@ export type QualityFrame = {
   exitedIds: null;
   predictions: Array<{
     id: number; className: string; confidence: number; isPredicted: boolean;
+    workerId?: number; detectorTime?: number; opticalTime?: number; provisional?: boolean;
     box: { x: number; y: number; w: number; h: number };
   }>;
 };
@@ -122,6 +124,8 @@ export function appendQualityFrame(
     ).map(t => ({
       id: t.id, className: t.className, confidence: t.confidence,
       isPredicted: !!t.isPredicted,
+      workerId: t.sourceTrackId, detectorTime: t.lastDetectedAt, opticalTime: t.lastOpticalAt,
+      provisional: t.provisional,
       box: { x: t.x, y: t.y, w: t.w, h: t.h },
     })),
   });

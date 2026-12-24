@@ -4,6 +4,7 @@ type Box = Pick<LiveTrack, 'x' | 'y' | 'w' | 'h'>;
 
 type BoxSample = {
   box: Box;
+  detectedAt?: number;
   time: number;
   vx: number;
   vy: number;
@@ -50,22 +51,23 @@ export class LiveBoxSmoother {
       const previous = this.previous.get(track.id);
       const elapsed = previous ? mediaTime - previous.time : Infinity;
       if (!previous || elapsed < 0 || elapsed > MAX_TRACK_AGE_SEC) {
-        next.set(track.id, { box: track, time: mediaTime, vx: track.vx, vy: track.vy });
+        next.set(track.id, { box: track, detectedAt: track.lastDetectedAt, time: mediaTime, vx: track.vx, vy: track.vy });
         return track;
       }
-      if (elapsed === 0) {
+      if (elapsed === 0 && (track.lastDetectedAt ?? -Infinity) <= (previous.detectedAt ?? -Infinity)) {
         next.set(track.id, previous);
         const { x, y, w, h } = previous.box;
         return { ...track, x, y, w, h };
       }
-      const remainingCorrection = Math.exp(-elapsed / CORRECTION_SECONDS);
+      // A new observation can arrive between two paints of the same frame.
+      const remainingCorrection = elapsed === 0 ? 0 : Math.exp(-elapsed / CORRECTION_SECONDS);
       const box: Box = {
         x: smoothCenter(previous.box.x, track.x, previous.vx, track.vx, track.w, elapsed, remainingCorrection),
         y: smoothCenter(previous.box.y, track.y, previous.vy, track.vy, track.h, elapsed, remainingCorrection),
         w: smoothDimension(previous.box.w, track.w, remainingCorrection),
         h: smoothDimension(previous.box.h, track.h, remainingCorrection)
       };
-      next.set(track.id, { box, time: mediaTime, vx: track.vx, vy: track.vy });
+      next.set(track.id, { box, detectedAt: track.lastDetectedAt, time: mediaTime, vx: track.vx, vy: track.vy });
       return { ...track, ...box };
     });
     this.previous = next;

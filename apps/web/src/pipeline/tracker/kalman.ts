@@ -20,7 +20,7 @@ export class KalmanFilter {
     ];
   }
 
-  predict() {
+  predict(dt = 1) {
     // Q (Process noise)
     const q_p = 1;
     const q_v = 0.01;
@@ -32,16 +32,17 @@ export class KalmanFilter {
       // Predict state: p = p + v (we keep v=0 for w and h to prevent runaway box sizes)
       // Dampen velocity when predicting to prevent runaway box drift across empty pavement
       if (i < 2) {
-        state.p += state.v;
-        state.v *= 0.65;
+        state.p += dt * state.v;
+        state.v *= Math.pow(.92, dt);
       }
 
       // Predict covariance
-      // F = [1 1; 0 1]
+      // F = [1 dt; 0 decay]
       // P = F * P * F^T + Q
-      const p11 = cov.p11 + 2 * cov.p12 + cov.p22 + q_p;
-      const p12 = cov.p12 + cov.p22;
-      const p22 = cov.p22 + q_v;
+      const decay = Math.pow(.92, dt);
+      const p11 = cov.p11 + 2 * dt * cov.p12 + dt * dt * cov.p22 + q_p * dt;
+      const p12 = (cov.p12 + dt * cov.p22) * decay;
+      const p22 = cov.p22 * decay * decay + q_v * dt;
 
       cov.p11 = p11;
       cov.p12 = p12;

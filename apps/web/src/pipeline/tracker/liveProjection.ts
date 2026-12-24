@@ -18,6 +18,8 @@ export interface LiveTrack {
   isPredicted?: boolean;
   /** A low-score detection was associated one-to-one with a previously confirmed track. */
   associationConfirmed?: boolean;
+  sourceTrackId?: number;
+  lastDetectedAt?: number;
   /** A primary but not yet confirmed detection; display only, no persistent ID or speed. */
   provisional?: boolean;
   speedKmh?: number | null;

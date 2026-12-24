@@ -31,8 +31,11 @@ export class Track {
     this.hitCount = 1;
   }
 
-  predict() {
-    this.kf.predict();
+  secondsSinceHit = 0;
+
+  predict(step = 1, elapsed = 0) {
+    this.secondsSinceHit += elapsed;
+    this.kf.predict(step);
     this.frameCount++;
     this.timeSinceUpdate++;
   }
@@ -43,6 +46,7 @@ export class Track {
     this.prob = box.prob;
     this.lastBox = { ...box };
     this.timeSinceUpdate = 0;
+    this.secondsSinceHit = 0;
     this.hitCount++;
 
     for (const [id, score] of this.classScores) this.classScores.set(id, score * 0.9);

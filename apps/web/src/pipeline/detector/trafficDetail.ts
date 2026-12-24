@@ -1,3 +1,4 @@
+import { MAX_SELECTED_VEHICLES } from './liveVehicles';
 import type { BoundingBox } from '../types';
 import { classGroup, getIOU } from '../tracker/matching';
 export type DetailCrop = {x:number;y:number;width:number;height:number};
@@ -45,5 +46,5 @@ export function fuseTrafficDetail(full:readonly BoundingBox[], detail:readonly B
       used.add(result.length);result.push(box);
     }
   }
-  return result.sort((a,b)=>b.prob-a.prob).slice(0,80);
+  return result.sort((a,b)=>b.prob-a.prob).slice(0,MAX_SELECTED_VEHICLES);
 }

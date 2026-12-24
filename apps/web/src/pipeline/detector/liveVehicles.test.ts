@@ -161,7 +161,7 @@ it('rejects malformed score vectors without interpreting corrupt scores as confi
   expect(decodeTrafficVehicles(competing, trafficLetterbox(640, 640))).toEqual([]);
 });
 
-it('enforces the 80-vehicle output cap after eliminating duplicates', () => {
+it('preserves 100 distinct vehicles after eliminating duplicates', () => {
   const data = new Float32Array(84 * ANCHORS);
   for (let i = 0; i < 100; i++) {
     data[i] = 30 + (i % 10) * 60;
@@ -171,7 +171,7 @@ it('enforces the 80-vehicle output cap after eliminating duplicates', () => {
     data[6 * ANCHORS + i] = .9 - i * .001;
   }
   const boxes = decodeTrafficVehicles(data, trafficLetterbox(640, 640));
-  expect(boxes).toHaveLength(80);
+  expect(boxes).toHaveLength(100);
   expect(boxes[0].x).toBe(30);
   expect(boxes[79].x).toBe(570);
 });

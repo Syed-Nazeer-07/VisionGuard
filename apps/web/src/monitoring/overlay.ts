@@ -1,3 +1,4 @@
+import { MAX_SELECTED_VEHICLES } from '../pipeline/detector/liveVehicles';
 import { advanceOpticalTracks, type GrayFrame } from '../pipeline/tracker/opticalTracking';
 import type { LiveTrack } from '../pipeline/tracker/liveProjection';
 import { classGroup } from '../pipeline/tracker/matching';
@@ -11,7 +12,7 @@ import { getIOU } from '../pipeline/tracker/matching';
 export const OPTICAL_INTERVAL_SEC = 0.05;
 export const OPTICAL_MAX_AI_AGE_SEC = 2;
 export const MAX_HISTORY = 48;
-export const MAX_OVERLAY_BOXES = 80;
+export const MAX_OVERLAY_BOXES = MAX_SELECTED_VEHICLES;
 
 export function grayFromCanvas(canvas: HTMLCanvasElement, time: number, scratch: HTMLCanvasElement): GrayFrame | null {
   return grayFromSource(canvas, canvas.width, canvas.height, time, scratch);
@@ -73,10 +74,8 @@ export function bridgeMonitorBoxes(boxes: LiveTrack[], origin: GrayFrame, histor
 export function correctMonitorTracks(existing: readonly PersistentTrack[], candidates: readonly LiveTrack[],
   detectedAt: number, currentTime: number, nextId: number, assignments: ReadonlyMap<number,number>) {
   const result = reconcileVehicles(existing.filter(t => !t.provisional), candidates.filter(t => !t.provisional),
-    currentTime, nextId, assignments);
-  const updatedIds = new Set(result.sourceAssignments.values());
-  const confirmed = result.tracks.map(track => updatedIds.has(track.id) ?
-    { ...track, lastDetectedAt: detectedAt } : track);
+    currentTime, nextId, assignments, detectedAt);
+  const confirmed = result.tracks;
   const provisional: PersistentTrack[] = candidates.filter(t=>t.provisional && !t.isPredicted &&
     !confirmed.some(old=>getIOU(old,t) >= .55)).map(t=>({
     ...t,lastDetectedAt:detectedAt,lastOpticalAt:currentTime,speedKmh:null,speedIsEstimate:true

@@ -148,6 +148,9 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
       return {...track,speedKmh:value.kmh,speedIsEstimate:true};
     }
     const previous = speedHistoryRef.current.get(track.id) ?? {points:[],smoothedKmh:null};
+    const last = previous.points.at(-1);
+    if (last && time >= last.time && time - last.time < .11 && previous.scaleClass === track.className)
+      return {...track,speedKmh:previous.smoothedKmh,speedIsEstimate:true};
     const estimate = updateScreenSpeed(previous,track,time);
     speedHistoryRef.current.set(track.id,estimate.history);
     return {...track,speedKmh:estimate.kmh,speedIsEstimate:true};
@@ -423,7 +426,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
             postprocessMs: message.postprocessMs, detections: message.detections ?? null
           });
         }
-        if (anchor < 0 || closestDistance > 0.14) {
+        if (anchor < 0 || closestDistance > 0.14 || history[history.length-1].time - message.mediaTime > 2.4) {
           // One late inference result must not erase newer optically matched
           // vehicles. Expire genuinely stale overlays as before.
           // Do not clear a currently visible, image-confirmed track merely
@@ -461,7 +464,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         const latestTime = history[history.length - 1].time;
         const merged = reconcileVehicles(
           flowTracksRef.current.filter(t => !t.provisional), corrected.filter(t => !t.provisional), latestTime, nextStableIdRef.current,
-          detectorToStableIdRef.current
+          detectorToStableIdRef.current, message.mediaTime
         );
         nextStableIdRef.current = merged.nextId;
         const assignments = detectorToStableIdRef.current;
