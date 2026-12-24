@@ -16,7 +16,15 @@ function Brand() {
   </a>;
 }
 
+// YOLO11s full frame plus adaptive detail, in 1280 × 720 source coordinates.
+// Static results keep the public page independent of the inference runtime.
+const sampleBoxes = [
+  [221,627,130,85], [172,594,120,72], [567,499,50,35], [646,566,71,53], [806,508,48,43],
+  [654,407,47,48], [456,542,72,52], [543,662,114,57], [631,472,34,26]
+];
+
 export function Landing() {
+  const [overlay, setOverlay] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [active, setActive] = useState('');
   const [scrolled, setScrolled] = useState(false);
@@ -97,9 +105,9 @@ export function Landing() {
         <div className="vgn-shell vgn-hero-content">
           <p className="vgn-kicker"><span/> Traffic video analysis</p>
           <div className="vgn-hero-grid">
-            <h1>Understand traffic.<br/> <em>Frame by frame.</em></h1>
+            <h1>Track vehicles.<br/> <em>Review traffic.</em></h1>
             <div>
-              <p>Detect and track vehicles in traffic footage, then review and export your findings. All from your browser.</p>
+              <p>Follow cars, trucks, buses and motorcycles across live cameras or recorded video in your browser.</p>
               <div className="vgn-hero-actions">
                 <a href="/register" className="vgn-button vgn-button-accent">Get started <ArrowUpRight size={17}/></a>
                 <a href="#platform" className="vgn-text-action">Explore the workspace <ArrowDown size={16}/></a>
@@ -117,9 +125,20 @@ export function Landing() {
       <section className="vgn-section vgn-shell vgn-reveal" id="platform">
         <div className="vgn-product-showcase">
           <div className="vgn-product-heading">
-            <p className="vgn-kicker">The workspace</p>
-            <h2>From moving traffic to usable evidence.</h2>
-            <p>Go beyond watching a recording. Inspect vehicle activity, understand movement and keep a record of your observations in one place.</p>
+            <h2>Review a motorway frame</h2>
+            <figure className="vgn-example">
+              <div>
+                <img src="/imagery/motorway-recording-frame.webp" width="960" height="540" loading="lazy"
+                  alt="Cars and trucks approaching a bridge on the A40 motorway"/>
+                {overlay && <svg viewBox="0 0 1280 720" aria-hidden="true">
+                  {sampleBoxes.map(([x,y,w,h]) => <rect key={x} x={x} y={y} width={w} height={h}/>)}
+                </svg>}
+              </div>
+              <figcaption><button type="button" aria-pressed={overlay} onClick={() => setOverlay(v => !v)}>
+                <ScanLine size={16}/> {overlay ? 'Hide detections' : 'Show detections'}</button>
+                <a href="https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm">Kathinka Engels · CC BY 4.0</a>
+              </figcaption>
+            </figure>
             <a href="/register" className="vgn-text-action">Open the workspace <ArrowRight size={16}/></a>
           </div>
           <div className="vgn-feature-strip" aria-label="Analysis capabilities">
@@ -133,8 +152,8 @@ export function Landing() {
       <section className="vgn-capabilities vgn-section vgn-reveal" id="capabilities">
         <div className="vgn-shell">
           <div className="vgn-section-heading vgn-source-heading">
-            <div><p className="vgn-kicker">Flexible input</p><h2>Start with any scene.</h2></div>
-            <p>Choose the footage you want to inspect. One workspace for recordings and live sources.</p>
+            <div><p className="vgn-kicker">Flexible input</p><h2>Choose a source.</h2></div>
+
           </div>
           <div className="vgn-source-grid">
             <article><Film size={28} strokeWidth={1.5}/><div><h3>Recorded video</h3><p>Open a local recording and inspect traffic at your own pace.</p></div></article>
@@ -143,13 +162,13 @@ export function Landing() {
           </div>
         </div>
         <div className="vgn-shell vgn-capability-grid">
-          <div><ScanLine size={28}/><h2>See what moved.</h2><p>Use vehicle classes and tracks to compare approaches at an intersection or review movement along a highway. Save session summaries and export observations for further analysis.</p></div>
+          <div><ScanLine size={28}/><h2>Review movement.</h2><p>Compare traffic by vehicle type and export observations from saved sessions.</p></div>
           <div><LockKeyhole size={27}/><h2>Keep control of footage.</h2><p>Detection runs in your browser. Saving an original on this device is optional. Cloud video backup requires explicit upload.</p></div>
         </div>
       </section>
 
       <section className="vgn-section vgn-shell vgn-reveal" id="workflow">
-        <div className="vgn-section-heading"><h2>Your analysis workflow.</h2><p>Study traffic patterns, compare recorded scenes and review events that need a closer look.</p></div>
+        <div className="vgn-section-heading"><h2>How it works</h2></div>
         <ol className="vgn-workflow">
           <li><h3>Choose a source</h3><p>Upload a recording or try the included motorway sample.</p></li>
           <li><h3>Inspect the scene</h3><p>Seek through the recording or slow playback to give the detector more time per second of footage.</p></li>

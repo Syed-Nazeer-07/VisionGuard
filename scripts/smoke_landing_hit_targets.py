@@ -178,8 +178,17 @@ def check_responsive_geometry(driver, width: int, height: int):
         return frame?.complete && frame.naturalWidth > 0 &&
           frame.getAttribute('src') === '/signin_hero.jpg';
     """))
-    assert len(driver.find_elements(By.CSS_SELECTOR, 'main img')) == 1
-    assert not driver.find_elements(By.CSS_SELECTOR, '#platform img')
+    assert len(driver.find_elements(By.CSS_SELECTOR, '.vgn-hero img')) == 1
+    toggle = driver.find_element(By.CSS_SELECTOR, '#platform figure button')
+    driver.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'})", toggle)
+    WebDriverWait(driver, 10).until(lambda d: d.execute_script('''
+        const image = document.querySelector('#platform img');
+        return image?.complete && image.naturalWidth === 960;
+    '''))
+    assert len(driver.find_elements(By.CSS_SELECTOR, '.vgn-example rect')) == 9
+    toggle.click()
+    WebDriverWait(driver, 5).until(lambda d: toggle.get_attribute("aria-pressed") == "false")
+    assert not driver.find_elements(By.CSS_SELECTOR, '.vgn-example rect')
     assert len(driver.find_elements(By.CSS_SELECTOR, '.vgn-feature-strip > div')) == 3
     assert not driver.find_elements(By.CSS_SELECTOR, '.vgn-stage-tab')
     check_click_target(driver, '#platform a[href="/register"]', '/register')
@@ -199,28 +208,11 @@ def check_responsive_geometry(driver, width: int, height: int):
         assert layout["formRight"] <= width + 2, (
             "Authentication form exceeds viewport:", route, layout
         )
-        photo = driver.execute_script("""
-            const img = document.querySelector('.vg-auth-photo img');
-            const r = img.getBoundingClientRect();
-            const panel = document.querySelector('.vg-auth-showcase').getBoundingClientRect();
-            return { width:r.width, height:r.height, fit:getComputedStyle(img).objectFit,
-                     panelWidth:panel.width, panelHeight:panel.height,
-                     offsetX:r.left-panel.left, offsetY:r.top-panel.top,
-                     visible:!!img.getClientRects().length };
-        """)
-        if width > 850:
-            WebDriverWait(driver, 10).until(lambda d: d.execute_script("""
-                const img = document.querySelector('.vg-auth-photo img');
-                return img.complete && img.naturalWidth === 1376 && img.naturalHeight === 768;
-            """))
-            assert photo["visible"] and photo["width"] > 0 and photo["height"] > 0, photo
-            assert abs(photo["width"] - photo["panelWidth"]) <= 1, photo
-            assert abs(photo["height"] - photo["panelHeight"]) <= 1, photo
-            assert abs(photo["offsetX"]) <= 1 and abs(photo["offsetY"]) <= 1, photo
-            assert photo["fit"] == "cover", photo
-        else:
-            assert not photo["visible"], photo
-
+        assert not driver.find_elements(By.CSS_SELECTOR, '.vg-auth-showcase')
+        assert driver.find_element(By.CSS_SELECTOR, '.vg-auth-form input[type=email]').is_displayed()
+        assert driver.find_element(By.CSS_SELECTOR, '.vg-auth-form button[type=submit]').is_displayed()
+        bounds = driver.find_element(By.CSS_SELECTOR, '.vg-auth-form-inner').rect
+        assert abs(bounds["x"] + bounds["width"] / 2 - width / 2) < 12, bounds
 
 
 def main():

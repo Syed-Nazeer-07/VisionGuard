@@ -65,8 +65,6 @@ export function AppLayout() {
   const [monitorMounted, setMonitorMounted] = useState(activeMonitor);
   const [monitorRunning, setMonitorRunning] = useState(false);
   const route = location.pathname === '/app' ? '/app/overview' : location.pathname;
-  const page = NAV.find(item => item.to === route);
-  const title = page?.label || (location.pathname.includes('settings') ? 'Settings' : 'Workspace');
   const displayName = profile?.name || (user?.user_metadata?.full_name as string | undefined) || user?.email || 'Member';
   const initial = displayName.trim().slice(0, 1).toUpperCase() || 'U';
 
@@ -210,8 +208,8 @@ export function AppLayout() {
           {compactSidebar ? <PanelLeftOpen size={18} className="shrink-0"/> : <PanelLeftClose size={18} className="shrink-0"/>}
           {!compactSidebar && <span>Collapse sidebar</span>}
         </button>}
-        {monitorRunning && !activeMonitor && <div className="vg-side-capture"><div className="vg-capture-status">
-          <Link to="/app/monitor" aria-label="Return to live monitoring">{compactSidebar ? 'Live' : 'Monitoring active'}</Link>
+        {monitorRunning && !activeMonitor && <div className="vg-cameras-running"><div>
+          <Link to="/app/monitor" aria-label="Return to live monitoring">{compactSidebar ? 'Grid' : 'Cameras'}</Link>
           <button type="button" aria-label="Stop background monitoring" onClick={() => window.dispatchEvent(new Event('visionguard:stop-monitoring'))}>Stop</button>
         </div></div>}
         {!smallViewport && tabSharing && !activeAnalyze && <div className="vg-side-capture">{captureStatus(compactSidebar)}</div>}
@@ -249,7 +247,7 @@ export function AppLayout() {
           aria-expanded={mobileOpen} aria-controls="vg-workspace-navigation"
           onClick={() => setMobileOpen(true)}><Menu size={20}/></button>
         <div className="vg-topbar-location min-w-0">
-          <span className="vg-topbar-title truncate">{title}</span>
+          <span className="vg-topbar-title truncate">VisionGuard</span>
         </div>
         <div className="vg-topbar-actions ml-auto">
           {smallViewport && tabSharing && !activeAnalyze && captureStatus()}

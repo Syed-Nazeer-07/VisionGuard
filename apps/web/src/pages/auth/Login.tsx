@@ -114,7 +114,6 @@ function CredentialsForm({ signup }: { signup: boolean }) {
   const emailField = signup ? registration.register('email') : login.register('email');
   const passwordField = signup ? registration.register('password') : login.register('password');
   return <AuthCardLayout title={signup ? 'Create your account' : 'Sign in to VisionGuard'}
-    subtitle={signup ? 'Create a workspace to analyze traffic footage and save your findings.' : 'Open your traffic analysis workspace.'}
     signInLink={false}>
     {(error || callbackError) && <p role="alert" className="vg-auth-notice">{error || 'Sign-in could not be completed. Try again.'}</p>}
     <form noValidate onSubmit={signup ? registration.handleSubmit(submit) : login.handleSubmit(submit)} aria-busy={busy === 'email'}>

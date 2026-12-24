@@ -67,10 +67,23 @@ function RecentRuns({ records, loaded }: { records: AnalysisRecord[]; loaded: bo
 export function ActivityDashboard() {
   const { records, loaded, stats, error } = useRuns();
   const classes = breakdown(stats.distribution);
+  if (loaded && !records.length && !error) return <div className="vg-page vg-data-page vg-overview">
+    <header className="vg-page-header"><h1>Overview</h1></header>
+    <section className="vg-panel vg-start-analysis">
+      <img src="/imagery/motorway-recording-frame.webp" width="960" height="540" alt="A40 motorway sample"/>
+      <div>
+        <h2>Start your first analysis</h2>
+        <p>Open a video, share a tab or try the motorway sample.</p>
+        <div><Link to="/app/analyze" className="vg-primary">New analysis <ArrowUpRight size={16}/></Link>
+          <Link to="/app/monitor" className="vg-secondary">View cameras</Link></div>
+        <small><a href="https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm">A40 · Kathinka Engels · CC BY 4.0</a></small>
+      </div>
+    </section>
+  </div>;
   const awaiting = records.filter(run => run.violations.some(flag => flag.status === 'pending_review')).slice(0, 4);
   return <div className="vg-page vg-data-page vg-overview">
     <header className="vg-page-header">
-      <div><h1>Overview</h1><p>Recent traffic analysis and observations awaiting review.</p></div>
+      <div><h1>Overview</h1></div>
       <Link to="/app/analyze" className="vg-primary">New analysis <ArrowUpRight size={16} aria-hidden="true"/></Link>
     </header>
     {!loaded && <p role="status" className="sr-only">Loading workspace…</p>}
@@ -151,7 +164,7 @@ export function ActivityAnalytics() {
     .sort((a, b) => order === 'tracks' ? b.tracks - a.tracks || b.run.createdAt - a.run.createdAt : b.run.createdAt - a.run.createdAt);
   return <div className="vg-page vg-data-page">
     <header className="vg-page-header">
-      <div><h1>Analytics</h1><p>Compare sessions, track populations and vehicle classes.</p></div>
+      <div><h1>Analytics</h1></div>
       <div role="group" aria-label="Analytics time range" className="vg-range-control">
         {timeRanges.map(([value, label]) => <button key={value} type="button" aria-pressed={range === value}
           className="vg-range-option" onClick={() => { setAsOf(Date.now()); setRange(value); }}>{label}</button>)}
@@ -285,7 +298,7 @@ function AccountVideoLibrary() {
   },[userId,storageRetry]);
   return <div className="vg-page vg-data-page">
     <header className="vg-page-header vg-history-heading">
-      <div><h1>History</h1><p>Find saved sessions and check which originals are available.</p></div>
+      <div><h1>History</h1></div>
       <div className="vg-search-field">
         <Search size={17} aria-hidden="true" />
         <input type="search" value={search} onChange={event => setSearch(event.target.value)}

@@ -54,8 +54,13 @@ describe('native browser navigation from the public landing page', () => {
     const { host, dispose } = mountLanding();
     try {
       expect(host.querySelector('.vgn-hero-demo img')?.getAttribute('src')).toBe('/signin_hero.jpg');
-      expect(host.querySelectorAll('main img')).toHaveLength(1);
-      expect(host.querySelector('#platform img')).toBeNull();
+      expect(host.querySelectorAll('.vgn-hero img')).toHaveLength(1);
+      expect(host.querySelector('#platform img')?.getAttribute('src')).toBe('/imagery/motorway-recording-frame.webp');
+      const toggle = host.querySelector<HTMLButtonElement>('.vgn-example button')!;
+      expect(host.querySelectorAll('.vgn-example rect')).toHaveLength(9);
+      act(() => toggle.click());
+      expect(toggle.getAttribute('aria-pressed')).toBe('false');
+      expect(host.querySelectorAll('.vgn-example rect')).toHaveLength(0);
       expect(host.querySelector('#platform a[href="/register"]')).not.toBeNull();
       expect(host.querySelectorAll('.vgn-feature-strip > div')).toHaveLength(3);
       expect(host.querySelector('.vgn-stage-tab')).toBeNull();
