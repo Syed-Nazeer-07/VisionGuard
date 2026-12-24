@@ -3,6 +3,13 @@ import type { BoundingBox } from '../types';
 import { classGroup, getIOU } from '../tracker/matching';
 export type DetailCrop = {x:number;y:number;width:number;height:number};
 
+/** Overlapping full-resolution quadrants for still-frame inspection only. */
+export function reviewCrops(width: number, height: number): DetailCrop[] {
+  if (!(width >= 320 && height >= 180 && Number.isFinite(width + height))) return [];
+  const w = Math.round(width * .58), h = Math.round(height * .58);
+  return [0, height - h].flatMap(y => [0, width - w].map(x => ({x, y, width:w, height:h})));
+}
+
 /** Look more closely at a cluster of small vehicle candidates, not an
  * arbitrary fixed sky/road crop. A full-frame pass always remains primary. */
 export function chooseTrafficDetail(boxes: readonly BoundingBox[],width:number,height:number):DetailCrop|null {

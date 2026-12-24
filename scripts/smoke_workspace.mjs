@@ -49,7 +49,7 @@ await context.route('https://visionguard-fixture.invalid/**', async route => {
   }
   if (table === 'user_settings') json = req.headers().accept?.includes('object+json') ? {id:account} : [{id:account}];
   if (table === 'user') json = {id:account,email:profile.email,user_metadata:{full_name:profile.name}};
-  if (table === 'system_settings') json = {key:'evidence_retention_days',value:30};
+  if (table === 'system_settings') json = [{key:'evidence_retention_days',value:30}];
   if (table === 'audit_logs') json = req.method() === 'GET' ? [] : null;
   if (table === 'video-storage') json = { configured: false };
   if (table === 'user_analysis_records') {
@@ -238,7 +238,9 @@ try {
   if (modelPath) {
     await page.setViewportSize({width:1440,height:1000});
     await page.getByRole('button',{name:'Try sample footage'}).click();
-    await page.getByText('Detector ready',{exact:true}).waitFor({timeout:90000});
+    await page.locator('[data-detector="ready"]').waitFor({timeout:90000});
+    // Give the CPU-only runner time to observe the short sample before it ends.
+    await page.locator('.vg-player-frame video').evaluate(video => { video.playbackRate = .5; });
     await page.waitForFunction(() => {
       const stat = [...document.querySelectorAll('.vg-live-counts > div')].find(item => /Observed tracks/.test(item.textContent));
       return Number(stat?.querySelector('dd')?.textContent) > 0;
@@ -253,8 +255,28 @@ try {
       return pixels.some((channel, index) => index % 4 === 3 && channel > 0);
     }, null, {timeout:15000});
     await screenshot('desktop-analysis-fullscreen');
+    const fill = page.getByRole('button',{name:'Fill', exact:true});
+    if (await fill.count()) {
+      await page.locator('.vg-player-frame').hover({position:{x:42,y:64}});
+      await fill.click();
+      await page.waitForFunction(() => {
+        const canvas = document.fullscreenElement.querySelector('canvas');
+        const video = document.fullscreenElement.querySelector('video');
+        return getComputedStyle(canvas).transform === getComputedStyle(video).transform &&
+          (canvas.getBoundingClientRect().height > window.innerHeight || canvas.getBoundingClientRect().width > window.innerWidth);
+      });
+      await page.getByRole('button',{name:'Fit',exact:true}).click();
+    }
     await page.locator('.vg-player-frame').hover();
     await page.getByRole('button',{name:'Exit fullscreen'}).click();
+    const inspect = page.getByRole('button',{name:'Scan paused frames'});
+    await inspect.click();
+    await page.getByRole('heading',{name:'Frame inspection'}).waitFor({timeout:45000});
+    assert.equal(await page.locator('video').first().evaluate(video => video.paused), true);
+    await screenshot('frame-inspection');
+    await inspect.click();
+    await page.getByRole('heading',{name:'Live observations'}).waitFor();
+    checked.push('Tiled inspection paused footage and returned to live telemetry.');
     await page.setViewportSize({width:390,height:844});
     await screenshot('mobile-analysis-real-yolo');
     await page.locator('video').evaluate(video => video.pause());

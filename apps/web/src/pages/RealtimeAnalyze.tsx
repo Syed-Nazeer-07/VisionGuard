@@ -119,6 +119,11 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
   const inferenceErrorsRef = useRef(0);
   const generationRef = useRef(0);
   const lastCapturedTimeRef = useRef(-Infinity);
+  const [inspectFrames, setInspectFrames] = useState(false);
+  const [inspecting, setInspecting] = useState(false);
+  const [inspection, setInspection] = useState<Observation | null>(null);
+  const inspectionId = useRef<number | null>(null);
+  const inspectionCache = useRef(new Map<number, Observation>());
   const latestRef = useRef<Observation | null>(null);
   const grayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const grayHistoryRef = useRef<GrayFrame[]>([]);
@@ -174,7 +179,9 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
   const [showBoxes, setShowBoxes] = useState(true);
   const showBoxesRef = useRef(true);
   showBoxesRef.current = showBoxes;
-  const [showLabels, setShowLabels] = useState(true);
+  const [showIds, setShowIds] = useState(false);
+  const pointerRef = useRef<{x:number; y:number} | null>(null);
+  const [showLabels, setShowLabels] = useState(false);
   const [showTelemetry, setShowTelemetry] = useState(true);
   const [visibleClasses, setVisibleClasses] = useState<Record<string, number>>({});
   const completionTimesRef = useRef<number[]>([]);
@@ -255,6 +262,8 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
 
   const resetTracks = useCallback(() => {
     generationRef.current += 1;
+    setInspection(null);
+    setInspecting(false);
     lastDecodedMediaTimeRef.current = null;
     presentedMediaTimeRef.current = null;
     lastPresentedAtRef.current = 0;
@@ -288,6 +297,68 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
     // otherwise two GPU sessions could infer concurrently on different frames.
     workerRef.current?.postMessage({ type: 'reset' });
   }, []);
+
+  // Inspection is read-only. Reuse the existing session and wait for any
+  // outstanding playback request, without advancing the tracker or ledger.
+  useEffect(() => {
+    inspectionCache.current.clear();
+  }, [url, filename]);
+
+  useEffect(() => {
+    const video = videoRef.current, worker = workerRef.current;
+    if (!video || !worker || !active || !inspectFrames || !readyVideo || playing ||
+        capture || detector !== 'ready' || !url) return;
+    let cancelled = false, timer = 0;
+    const scan = async () => {
+      if (cancelled || !video.paused || video.seeking || video.ended || worker !== workerRef.current) return;
+      const mediaTime = video.currentTime, generation = generationRef.current;
+      const cached = inspectionCache.current.get(mediaTime);
+      if (cached) { setInspection(cached); setInspecting(false); return; }
+      setInspecting(true);
+      if (busyRef.current) { timer = window.setTimeout(scan, 60); return; }
+      const requestId = ++messageIdRef.current;
+      busyRef.current = true;
+      inspectionId.current = inFlightIdRef.current = requestId;
+      let bitmap: ImageBitmap | undefined;
+      try {
+        bitmap = await captureInferenceBitmap(video, 1600);
+        if (cancelled || !video.paused || video.seeking || video.currentTime !== mediaTime ||
+            generation !== generationRef.current || worker !== workerRef.current) {
+          bitmap.close();
+          if (inFlightIdRef.current === requestId) clearInFlight();
+          return;
+        }
+        worker.postMessage({ type: 'frame', bitmap, requestId, generation, mediaTime,
+          sourceWidth: video.videoWidth, sourceHeight: video.videoHeight, preview: true, tiled: true }, [bitmap]);
+        inFlightTimeoutRef.current = window.setTimeout(() => {
+          if (inFlightIdRef.current !== requestId) return;
+          clearInFlight();
+          worker.terminate();
+          if (workerRef.current === worker) workerRef.current = null;
+          readyRef.current = false;
+          setDetector('error');
+          setError('Frame review timed out. Retry the detector.');
+        }, WORKER_TIMEOUT_MS * 2);
+      } catch {
+        bitmap?.close();
+        if (inFlightIdRef.current === requestId) clearInFlight();
+        if (!cancelled) { setInspecting(false); setError('Could not read this video frame.'); }
+      }
+    };
+    const schedule = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(scan, 160);
+    };
+    schedule();
+    video.addEventListener('seeked', schedule);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      video.removeEventListener('seeked', schedule);
+      if (inspectionId.current !== null && inFlightIdRef.current === inspectionId.current)
+        worker.postMessage({ type: 'reset' });
+    };
+  }, [active, capture, clearInFlight, detector, inspectFrames, playing, readyVideo, url]);
 
   const startDetector = useCallback(() => {
     if (workerRef.current) return;
@@ -383,6 +454,21 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
       }
       if (!('requestId' in message) || !matchesFrameRequest(inFlightIdRef.current, message.requestId)) return;
       clearInFlight();
+      if (message.requestId === inspectionId.current) {
+        inspectionId.current = null;
+        setInspecting(false);
+        if (message.generation !== generationRef.current || !activeRef.current) return;
+        const video = videoRef.current;
+        if (!video?.paused || video.seeking) return;
+        if (message.type === 'error') setError('Frame review failed. Try another frame.');
+        if (message.type !== 'result' || video.currentTime !== message.mediaTime) return;
+        const result = { time: message.mediaTime, tracks: monitorBoxes([], message.detections ?? []) };
+        const cache = inspectionCache.current;
+        if (cache.size >= 120) cache.delete(cache.keys().next().value!);
+        cache.set(result.time, result);
+        setInspection(result);
+        return;
+      }
       if (message.generation !== generationRef.current) return;
       if (message.type === 'result') {
         inferenceErrorsRef.current = 0;
@@ -1523,7 +1609,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
     let lastUI = 0;
     let lastSaved = 0;
     let lastPerformance = 0;
-    let pausedFrame: { time: number; observation: Observation | null; width: number; height: number; dpr: number } | null = null;
+    let pausedFrame: { pointer: typeof pointerRef.current; time: number; observation: Observation | null; width: number; height: number; dpr: number } | null = null;
     let playbackSample: { time: number; frames: number } | null = null;
     const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
     const render = (time: number) => {
@@ -1537,8 +1623,9 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         const height = canvas.clientHeight;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const staticFrame = video.paused && !video.seeking && !captureKindRef.current;
-        const observation = latestRef.current;
-        if (staticFrame && pausedFrame?.time === video.currentTime && pausedFrame.observation === observation &&
+        const reviewing = staticFrame && inspectFrames && inspection?.time === video.currentTime;
+        const observation = reviewing ? inspection : latestRef.current;
+        if (staticFrame && pausedFrame?.time === video.currentTime && pausedFrame.observation === observation && pausedFrame.pointer === pointerRef.current &&
             pausedFrame.width === width && pausedFrame.height === height && pausedFrame.dpr === dpr) {
           animation = requestAnimationFrame(render);
           return;
@@ -1572,10 +1659,10 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
             ) as PersistentTrack[];
             // A pause can advance currentTime without presenting new pixels.
             const boxTime = presentedMediaTimeRef.current ?? displayedTime;
-            const displayTracks = boxSmootherRef.current.update(tracks, boxTime);
+            const displayTracks = reviewing ? tracks : boxSmootherRef.current.update(tracks.filter(t => !t.provisional), boxTime);
             visibleTracks = paintLiveOverlay(context, displayTracks,
               { width: frameWidth, height: frameHeight }, { width, height, dpr },
-              labelAnchorsRef.current, time, { boxes: showBoxes, labels: showLabels });
+              labelAnchorsRef.current, time, { boxes: showBoxes, labels: showLabels, ids: showIds, pointer: pointerRef.current });
             if (showBoxes && visibleTracks.length) overlayAgeMs = Math.round(Math.max(0, displayedTime - observation.time) * 1000);
           }
         }
@@ -1591,7 +1678,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         }
         if (time - lastUI > 250) {
           lastUI = time;
-          if (staticFrame) pausedFrame = { time: video.currentTime, observation, width, height, dpr };
+          if (staticFrame) pausedFrame = { pointer: pointerRef.current, time: video.currentTime, observation, width, height, dpr };
           setPosition(video.currentTime);
           const latestSpeed = fastestVisibleEstimate(visibleTracks);
           setLiveMaxSpeed(previous => previous === latestSpeed ? previous : latestSpeed);
@@ -1631,7 +1718,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
     };
     animation = requestAnimationFrame(render);
     return () => cancelAnimationFrame(animation);
-  }, [active, showBoxes, showLabels, showTelemetry, url]);
+  }, [active, showBoxes, showLabels, showIds, showTelemetry, url, inspection, inspectFrames]);
 
   function openSources() {
     setError('');
@@ -1704,7 +1791,6 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
       <header className="vg-page-header vg-analysis-header">
         <div className="vg-analysis-heading">
           <h1>Live analysis</h1>
-          <p>Track vehicles from a video, browser tab, or device camera.</p>
         </div>
       </header>
 
@@ -1724,6 +1810,16 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
       {url && <div className="vg-analysis-sourcebar">
         <span className="vg-active-source" title={filename}><Film size={16} aria-hidden="true"/><strong>{filename}</strong></span>
         <div className="vg-analysis-source-actions">
+          <RoadCalibrationControl key={url+':'+filename+':'+generationRef.current} video={() => videoRef.current}
+          value={roadCalibration} onChange={changeCalibration} disabled={!readyVideo}/>
+          {!capture && <button type="button" className="vg-secondary vg-inspect-toggle" aria-label="Scan paused frames"
+            aria-pressed={inspectFrames} title="Scan paused frames with extra detail"
+            onClick={() => {
+              if (!inspectFrames) { videoRef.current?.pause(); setShowBoxes(true); }
+              else { setInspecting(false); setInspection(null); }
+              setInspectFrames(v => !v);
+            }}>
+            <ScanLine size={16}/><span>Inspect</span></button>}
           <button type="button" className="vg-secondary" onClick={openSources}>Change source</button>
           {!capture && <button type="button" className="vg-secondary" aria-label="Close current source" onClick={closeSource}
             title="Close current video"><X size={17}/></button>}
@@ -1750,22 +1846,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
       </div>}
 
       <div className={'vg-analysis-grid' + (showTelemetry ? '' : ' vg-analysis-grid-wide')}>
-      <section id="vg-analysis-player" className="vg-panel vg-analysis-player-card overflow-hidden" aria-label="Video analysis player">
-        <div className="vg-analysis-stage-head">
-          <span><ScanLine size={15} aria-hidden="true" /> Video and tracking</span>
-          <div className="vg-analysis-stage-actions"><span className="vg-analysis-engine-state" role="status">
-            <i aria-hidden="true" data-state={detector === 'downloading' || detector === 'initializing' ? 'loading' : detector} />
-            {detector === 'ready' ? 'Detector ready' :
-              detector === 'downloading' ? (modelProgress
-                ? 'Downloading YOLO11s ' + (modelProgress.receivedBytes / 1048576).toFixed(1) + ' MB' +
-                  (modelProgress.totalBytes ? ' / ' + (modelProgress.totalBytes / 1048576).toFixed(1) + ' MB' : '')
-                : 'Connecting to YOLO11s model…') :
-              detector === 'initializing' ? (usingCpuFallback ? 'Initializing YOLO11s on CPU…' :
-                modelCacheHit ? 'Initializing cached YOLO11s…' : 'Initializing YOLO11s…') :
-              detector === 'error' ? 'Detector unavailable' : 'Awaiting inference'}
-          </span>{url && <RoadCalibrationControl key={url+':'+filename+':'+generationRef.current} video={() => videoRef.current}
-          value={roadCalibration} onChange={changeCalibration} disabled={!readyVideo}/>}</div>
-        </div>
+      <section id="vg-analysis-player" className="vg-panel vg-analysis-player-card overflow-hidden" aria-label="Video analysis player" data-detector={detector}>
         <CompositePlayer frameRef={playerRef} videoRef={videoRef} source={url} capture={capture}
           ready={readyVideo} playing={playing} analysisPaused={analysisPaused} position={position} duration={duration}
           rate={reviewRate} fullscreen={isFullscreen} onFullscreen={() => void toggleFullscreen()}
@@ -1776,6 +1857,14 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
                 ref={videoRef} src={tabCaptureActive || webcamActive ? undefined : url}
                 crossOrigin={cloudPlaybackActive ? 'anonymous' : undefined}
                 autoPlay muted playsInline preload="auto"
+                onPointerMove={event => {
+                  const canvas = canvasRef.current;
+                  if (!canvas) return;
+                  const rect = canvas.getBoundingClientRect();
+                  pointerRef.current = {x:(event.clientX - rect.left)*canvas.clientWidth/rect.width,
+                    y:(event.clientY - rect.top)*canvas.clientHeight/rect.height};
+                }}
+                onPointerLeave={() => { pointerRef.current = null; }}
                 className="h-full w-full object-contain"
                 onLoadedMetadata={event => {
                   setDuration(event.currentTarget.duration);
@@ -1799,6 +1888,8 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
                 }}
                 onRateChange={event => syncReviewRate(event.currentTarget.playbackRate)}
                 onPlay={() => {
+                  setInspection(null);
+                  setInspecting(false);
                   setPlaying(true);
                   startDetector();
                 }}
@@ -1848,21 +1939,11 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
                 }}
               />
               <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />
-              <div className="vg-analysis-live-badges pointer-events-none absolute left-3 top-3 flex flex-wrap gap-2">
-                <span className="rounded-md bg-slate-950/80 px-2.5 py-1.5 text-xs font-semibold text-white">
-                  {analysisPaused ? 'Analysis paused' : tabCaptureActive ? (
-                    streamHealth === 'playing' ? 'TAB LIVE' :
-                    streamHealth === 'buffering' ? 'TAB BUFFERING' : 'CONNECTING TAB'
-                  ) : webcamActive ? (
-                    streamHealth === 'playing' ? 'CAMERA LIVE' :
-                    streamHealth === 'buffering' ? 'CAMERA BUFFERING' : 'STARTING CAMERA'
-                  ) : readyVideo ? (playing ? 'PLAYING VIDEO' : 'PAUSED') : 'OPENING VIDEO'}
-                </span>
-              </div>
-              {showTelemetry && <div className="vg-player-telemetry" aria-label="Fullscreen observations">
-                <span>{visibleCount} observed tracks</span>
-                {liveMaxSpeed !== null && <span>≈{Math.round(liveMaxSpeed)} km/h · {roadCalibration ? 'road-calibrated' : 'uncalibrated'}</span>}
-              </div>}
+              {(inspecting || detector === 'downloading' || detector === 'initializing' || streamHealth === 'buffering') &&
+                <progress className="vg-inference-loading" aria-label={inspecting ? 'Scanning frame' : streamHealth === 'buffering' ? 'Buffering' :
+                  detector === 'downloading' ? 'Loading vehicle detector' : usingCpuFallback ? 'Starting CPU detector' :
+                    modelCacheHit ? 'Starting cached detector' : 'Starting detector'}
+                  value={detector === 'downloading' && modelProgress?.totalBytes ? modelProgress.receivedBytes / modelProgress.totalBytes : undefined}/>}
             </>
           ) : (
             <div className="vg-player-welcome">
@@ -1885,7 +1966,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         {sampleActive && <p className="vg-sample-credit">Sample footage by Kathinka Engels · <a href="https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm">CC BY 4.0</a></p>}
       </section>
 
-      {showTelemetry && <LiveTelemetry detections={detectionCount} tracks={visibleCount}
+      {showTelemetry && <LiveTelemetry frameClasses={inspectFrames && !playing ? inspection?.tracks.map(t => t.className) : undefined} detections={detectionCount} tracks={visibleCount}
         classes={visibleClasses} calibrated={Boolean(roadCalibration)} fastest={liveMaxSpeed} frames={analyzedFrames}
         provider={provider} fallbackReason={fallbackReason} latency={inferenceMs} {...performanceStats}/>}
       </div>
@@ -1894,7 +1975,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         <summary><SlidersHorizontal size={17}/> Analysis settings <ChevronDown size={16}/></summary>
         <fieldset className="vg-analysis-display">
         <legend className="sr-only">Display preferences</legend>
-        <label title="Additional model pass over small vehicle clusters, using the same decoded frame. Can reduce inference FPS."><input type="checkbox" checked={enhancedDetail} onChange={e=>setEnhancedDetail(e.target.checked)}/> Enhanced vehicle detail (more AI work)</label>
+        <label title="Additional model pass over small vehicle clusters, using the same decoded frame. Can reduce inference FPS."><input type="checkbox" checked={enhancedDetail} onChange={e=>setEnhancedDetail(e.target.checked)}/> Extra detail</label>
         <label><input type="checkbox" checked={showBoxes} onChange={event => {
           if (qualityEnabledRef.current) {
             // A visibility change splits the evaluated segment. Never let a
@@ -1905,6 +1986,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
           setShowBoxes(event.target.checked);
         }}/> Boxes</label>
         <label><input type="checkbox" checked={showLabels} disabled={!showBoxes} onChange={event => setShowLabels(event.target.checked)}/> Labels</label>
+        {showLabels && <label><input type="checkbox" checked={showIds} disabled={!showBoxes} onChange={event => setShowIds(event.target.checked)}/> Track IDs</label>}
         <label><input type="checkbox" checked={showTelemetry} onChange={event => setShowTelemetry(event.target.checked)}/> Telemetry</label>
         {showBoxes && <small>Dashed boxes indicate predicted positions.</small>}
         {qualityEnabled && <small>{showBoxes ? 'QA trace: keep boxes enabled for a continuous sample.' : 'QA trace paused: enable boxes to start a new sample.'}</small>}
@@ -1939,7 +2021,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
           </span>
         </summary>
         <div className="vg-storage-content">
-          <div className="vg-storage-intro">{sampleActive ? 'The built-in sample is always available. Its analysis history is saved with your account.' : 'Analysis history and original video files are stored separately. You choose whether to retain the original.'}</div>
+          <div className="vg-storage-intro">{sampleActive ? 'Sample analysis history is saved to your account.' : 'Choose whether to keep the original video alongside your analysis history.'}</div>
           <div className="vg-storage-grid">
             {!webcamActive && !tabCaptureActive && !cloudPlaybackActive && !sampleActive &&
               <label className="vg-storage-tile vg-storage-device">
@@ -2014,7 +2096,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
           <div className="vg-storage-notice">
             <Info size={17} aria-hidden="true" />
             <p><strong>About detection accuracy</strong>
-              {roadCalibration ? 'Speed estimates use the selected measured road rectangle. Recalibrate after any camera movement.' : 'Speed values are rough, uncalibrated estimates derived from image motion. Calibrate a measured road rectangle for better accuracy.'}
+              {roadCalibration ? 'Speed estimates use the selected measured road rectangle. Recalibrate after any camera movement.' : 'Speed estimates use image motion and are uncalibrated.'}
               Potential high-speed and stationary-vehicle events require human review.
               Crash, helmet and signal violations cannot be verified by this vehicle model.
             </p>

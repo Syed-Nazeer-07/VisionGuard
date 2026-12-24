@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {chooseTrafficDetail,fuseTrafficDetail} from './trafficDetail';
+import {chooseTrafficDetail,fuseTrafficDetail,reviewCrops} from './trafficDetail';
 import type {BoundingBox} from '../types';
 const car=(x:number,y:number,w=25,h=20,prob=.8):BoundingBox=>({x,y,w,h,prob,classId:2,className:'car'});
 describe('adaptive detail inference',()=>{
@@ -15,4 +15,14 @@ describe('adaptive detail inference',()=>{
   expect(boxes.some(b=>b.x===750)).toBe(true);
   expect(boxes.some(b=>b.x===320)).toBe(true);
  });
+});
+
+it('covers the original image with overlapping, in-bounds inspection crops', () => {
+  expect(reviewCrops(0, 0)).toEqual([]);
+  const crops = reviewCrops(1281, 721);
+  expect(crops).toHaveLength(4);
+  expect(crops[0].width).toBeGreaterThan(crops[1].x);
+  expect(crops[0].height).toBeGreaterThan(crops[2].y);
+  expect(crops[3].x + crops[3].width).toBe(1281);
+  expect(crops[3].y + crops[3].height).toBe(721);
 });

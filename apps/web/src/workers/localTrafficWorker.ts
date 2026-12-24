@@ -3,7 +3,7 @@ import {
   decodeTrafficVehicles, isPrimaryVehicle, matchesYoloTensor, trafficLetterbox,
   YOLO_INPUT_SHAPE, YOLO_INPUT_SIZE, YOLO_OUTPUT_SHAPE
 } from '../pipeline/detector/liveVehicles';
-import { chooseTrafficDetail, fuseTrafficDetail, type DetailCrop } from '../pipeline/detector/trafficDetail';
+import { chooseTrafficDetail, fuseTrafficDetail, reviewCrops, type DetailCrop } from '../pipeline/detector/trafficDetail';
 import { TrafficTrackingChannels } from './trafficTrackingChannels';
 import { disposeInferenceResources } from '../services/inferenceResources';
 import type { DetectorEvent, DetectorFrame, DetectorRequest } from '../pipeline/worker/detectorProtocol';
@@ -118,11 +118,13 @@ async function handleFrame(message: DetectorFrame) {
         !(result.data instanceof Float32Array)) {
       throw new Error('The detector returned an incompatible output tensor.');
     }
-    let candidates = decodeTrafficVehicles(result.data, processed.transform, !message.preview);
+    let candidates = decodeTrafficVehicles(result.data, processed.transform, !message.preview || !!message.tiled);
     // A second pass is opt-in, or opportunistic on a fast GPU. Both passes
     // use the very same captured bitmap, preventing cross-time fusion.
     const crop = !message.preview && message.detail ? chooseTrafficDetail(candidates,message.sourceWidth,message.sourceHeight) : null;
-    if(crop){
+    const crops = message.preview && message.tiled ? reviewCrops(message.sourceWidth, message.sourceHeight) : crop ? [crop] : [];
+    for (const crop of crops) {
+      if (!tracking.isCurrent(message.streamId, channel)) break;
       const first=candidates;
       disposeInferenceResources(null,outputTensors);
       outputTensors=null;
@@ -136,6 +138,7 @@ async function handleFrame(message: DetectorFrame) {
           throw new Error('Incompatible detail tensor');
         candidates=fuseTrafficDetail(first,decodeTrafficVehicles(tensor.data,detail.transform,true),crop);
       }catch(error){
+        if (message.tiled) throw error;
         // A failed optional pass must not discard the valid full-frame pass.
         console.warn('[YOLO11s] Detail pass unavailable',error);
         candidates=first;

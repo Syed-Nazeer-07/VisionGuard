@@ -36,10 +36,31 @@ export function CompositePlayer({
   children, frameRef, videoRef, source, capture, ready, playing, analysisPaused, position, duration, rate, fullscreen,
   onFullscreen, onSeek, onRateChange, onPauseAnalysis, onStop, onError,
 }: Props) {
+  const [fill, setFill] = useState(false);
+  const [aspect, setAspect] = useState(16 / 9);
+  const [zoom, setZoom] = useState(1);
   const [showControls, setShowControls] = useState(true);
   const [sound, setSound] = useState({ muted: true, volume: 1 });
   const timer = useRef<number | undefined>(undefined);
   const settings = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const frame = frameRef.current, video = videoRef.current;
+    if (!frame || !video) return;
+    function measure() {
+      if (!video?.videoWidth || !video.videoHeight || !frame?.clientHeight || !frame.clientWidth) return;
+      const ratio = video.videoWidth / video.videoHeight;
+      const viewport = frame.clientWidth / frame.clientHeight;
+      setAspect(ratio);
+      // Scale both layers around the same center. Inference and calibration
+      // always operate on the full, uncropped video.
+      setZoom(Math.max(ratio / viewport, viewport / ratio));
+    }
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    observer?.observe(frame);
+    video.addEventListener('resize', measure);
+    measure();
+    return () => { observer?.disconnect(); video.removeEventListener('resize', measure); };
+  }, [source, frameRef, videoRef, ready]);
   const canSeek = ready && Number.isFinite(duration) && duration > 0;
 
   useEffect(() => {
@@ -53,9 +74,9 @@ export function CompositePlayer({
 
   useEffect(() => {
     if (!playing || capture) return;
-    const id = window.setTimeout(() => setShowControls(false), 2300);
-    return () => { window.clearTimeout(id); window.clearTimeout(timer.current); };
-  }, [playing, capture, source]);
+    timer.current = window.setTimeout(() => setShowControls(false), 2300);
+    return () => window.clearTimeout(timer.current);
+  }, [playing, capture, source, fullscreen]);
 
   function reveal() {
     setShowControls(true);
@@ -75,8 +96,9 @@ export function CompositePlayer({
     // Playback controls bubble through the frame; never toggle twice or
     // change playback when a user seeks, adjusts volume, or opens settings.
     if (event.target !== event.currentTarget && event.target !== videoRef.current) return;
+    const touchReveal = !showControls && window.matchMedia?.('(pointer: coarse)').matches;
     reveal();
-    togglePlayback();
+    if (!touchReveal) togglePlayback();
   }
 
   function toggleMuted() {
@@ -108,10 +130,13 @@ export function CompositePlayer({
   }
 
   return <div ref={frameRef} className="vg-player-frame relative aspect-video w-full overflow-hidden"
+    style={{ aspectRatio: source && !fullscreen ? aspect : undefined,
+      maxWidth: source && !fullscreen ? (aspect * 78) + 'vh' : undefined,
+      '--vg-zoom': fullscreen && fill ? zoom : 1 } as React.CSSProperties}
     tabIndex={source ? 0 : undefined} role={source ? 'group' : undefined} aria-label={source ? 'Video player' : undefined}
     aria-keyshortcuts={source ? capture ? 'F' : 'Space K ArrowLeft ArrowRight Home End M F' : undefined}
     data-click-playback={Boolean(source && ready && !capture)}
-    onPointerMove={reveal} onKeyDown={onKeyDown} onClick={onFrameClick}>
+    onPointerMove={e => { if (e.pointerType !== "touch") reveal(); }} onKeyDown={onKeyDown} onClick={onFrameClick}>
     {children}
     {source && <div className="vg-player-controls" data-hidden={!showControls && playing && !capture}>
       {!capture && <input className="vg-player-timeline" type="range" min="0" max={canSeek ? duration : 1} step="any"
@@ -125,7 +150,7 @@ export function CompositePlayer({
             title={analysisPaused ? 'Resume analysis' : 'Pause analysis'} aria-label={analysisPaused ? 'Resume analysis' : 'Pause analysis'}>
             {analysisPaused ? <Play size={18}/> : <Pause size={18}/>}
           </button>
-          <span>{analysisPaused ? 'Analysis paused' : 'Live capture'}</span>
+
           <button className="vg-player-stop" type="button" onClick={onStop}><Square size={15}/> {capture === 'tab' ? 'Stop sharing' : 'Stop camera'}</button>
         </> : <>
           <button type="button" onClick={togglePlayback} disabled={!ready}
@@ -156,11 +181,13 @@ export function CompositePlayer({
                   <input name="vg-playback-rate" type="radio" value={speed} checked={rate === speed} onChange={() => onRateChange(speed)}/>{speed}×
                 </label>)}
               </fieldset>
-              <p>Slower playback gives the detector more time per video second. Accuracy can still vary.</p>
+
             </div>
           </details>
         </>}
-        <button type="button" className="vg-player-fullscreen" onClick={onFullscreen}
+        {fullscreen && zoom > 1.01 && <button type="button" onClick={() => setFill(v => !v)}
+          aria-pressed={fill} title={fill ? 'Show full frame' : 'Crop to fill screen'}>{fill ? 'Fit' : 'Fill'}</button>}
+        <button type="button" className="vg-player-fullscreen" onClick={() => { reveal(); onFullscreen(); }}
           title={fullscreen ? 'Exit fullscreen (F)' : 'Fullscreen (F)'} aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}>
           {fullscreen ? <Minimize2 size={18}/> : <Maximize2 size={18}/>}
         </button>

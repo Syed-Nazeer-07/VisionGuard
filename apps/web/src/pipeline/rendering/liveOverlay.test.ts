@@ -43,3 +43,12 @@ it('preserves km/h when a distant vehicle uses a compact or previously anchored 
   paintLiveOverlay(context as unknown as CanvasRenderingContext2D,[distant],frame,viewport,anchors,1000,{boxes:true,labels:true});
   expect(context.fillText).toHaveBeenCalledWith('≈42 km/h',expect.any(Number),expect.any(Number));
 });
+
+it('reveals only the pointed vehicle when labels are off, accounting for letterboxing', () => {
+  const context = canvas();
+  const tracks = [track, {...track, id:5, y:120}];
+  paintLiveOverlay(context as unknown as CanvasRenderingContext2D, tracks, frame, viewport, new Map(), 0,
+    {boxes:true,labels:false,pointer:{x:400,y:220}});
+  expect(context.fillText).toHaveBeenCalledTimes(1);
+  expect(context.fillText).toHaveBeenCalledWith('#4 CAR · 90%', expect.any(Number), expect.any(Number));
+});

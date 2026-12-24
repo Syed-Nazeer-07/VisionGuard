@@ -11,7 +11,7 @@ export function paintLiveOverlay(
   viewport: { width: number; height: number; dpr: number },
   anchors: Map<number, LiveLabelAnchor>,
   time: number,
-  options: { boxes: boolean; labels: boolean },
+  options: { boxes: boolean; labels: boolean; ids?: boolean; pointer?: {x:number; y:number} | null },
 ): PersistentTrack[] {
   const fit = Math.min(viewport.width / frame.width, viewport.height / frame.height);
   const bounds = {
@@ -35,24 +35,31 @@ export function paintLiveOverlay(
   context.beginPath();
   context.rect(bounds.x, bounds.y, bounds.w, bounds.h);
   context.clip();
-  context.lineWidth = 2;
+  const point = options.pointer;
+  const hovered = point && boxes.filter(b => point.x >= b.x && point.x <= b.x + b.w &&
+    point.y >= b.y && point.y <= b.y + b.h).sort((a,b) => a.w*a.h - b.w*b.h)[0];
+  context.lineWidth = 1.6;
   for (const { track, x, y, w, h } of boxes) {
-    context.strokeStyle = track.isPredicted || track.provisional ? '#c0d7cf' : '#51f6b5';
+    context.strokeStyle = track === hovered?.track ? '#fff' : track.isPredicted || track.provisional ? '#c0d7cf' : '#51f6b5';
     context.setLineDash(track.isPredicted || track.provisional ? [4, 3] : []);
     context.strokeRect(x, y, w, h);
   }
-  if (options.labels) {
+  if (options.labels || hovered) {
     const occupied: Array<{ x: number; y: number; w: number; h: number }> = [];
-    boxes.sort((a, b) => Number(!!a.track.provisional) - Number(!!b.track.provisional) ||
+    boxes.sort((a, b) => Number(b === hovered) - Number(a === hovered) || Number(!!a.track.provisional) - Number(!!b.track.provisional) ||
       (b.w * b.h - a.w * a.h) || (a.track.id - b.track.id));
     context.font = '600 11px system-ui,sans-serif';
     for (const box of boxes) {
-      const labels = vehicleOverlayLabels(box.track);
+      if (!options.labels && box !== hovered) continue;
+      const variants = vehicleOverlayLabels(box.track);
+      const labels = box === hovered ? [variants[0] + ' · ' + Math.round(box.track.confidence * 100) + '%'] :
+        options.ids ? variants : [box.track.speedKmh != null && !box.track.isPredicted ? variants[1] : variants[2],
+          box.track.speedKmh != null && !box.track.isPredicted ? variants[1] : variants[2], variants[2]];
       const widths = labels.map(label => context.measureText(label).width + 12);
       const placement = placeLiveLabel(box, bounds, widths, occupied, box.track.provisional ? undefined : anchors.get(box.track.id));
       if (!placement) continue;
       const { rect, slot, variant } = placement;
-      if (!box.track.provisional) anchors.set(box.track.id, { slot, variant, lastSeenMs: time });
+      if (box !== hovered && !box.track.provisional) anchors.set(box.track.id, { slot, variant, lastSeenMs: time });
       occupied.push(rect);
       context.fillStyle = 'rgba(7,16,34,.90)';
       context.fillRect(rect.x, rect.y, rect.w, rect.h);

@@ -1,4 +1,5 @@
 type LiveTelemetryProps = {
+  frameClasses?: string[];
   detections: number | null;
   tracks: number;
   classes: Record<string, number>;
@@ -14,28 +15,32 @@ type LiveTelemetryProps = {
 };
 
 export function LiveTelemetry({
-  detections, tracks, classes, fastest, calibrated = false, frames, provider, fallbackReason, latency,
+  frameClasses, detections, tracks, classes, fastest, calibrated = false, frames, provider, fallbackReason, latency,
   inferenceFps, playbackFps, overlayAgeMs
 }: LiveTelemetryProps) {
+  if (frameClasses) {
+    classes = {};
+    for (const name of frameClasses) classes[name] = (classes[name] ?? 0) + 1;
+  }
   const entries = Object.entries(classes).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const total = entries.reduce((sum, [, count]) => sum + Math.max(0, count), 0);
   return (
     <aside className="vg-live-telemetry vg-panel" id="vg-analysis-telemetry" aria-labelledby="vg-telemetry-title">
-      <div className="vg-section-head"><h2 id="vg-telemetry-title">Live observations</h2></div>
+      <div className="vg-section-head"><h2 id="vg-telemetry-title">{frameClasses ? 'Frame inspection' : 'Live observations'}</h2></div>
       <dl className="vg-live-counts">
-        <div><dt>Detector candidates</dt><dd>{detections ?? '—'}</dd></div>
-        <div><dt>Observed tracks</dt><dd>{detections === null && !tracks ? '—' : tracks}</dd></div>
+        <div><dt>Detections</dt><dd>{frameClasses?.length ?? detections ?? '—'}</dd></div>
+        {!frameClasses && <div><dt>Observed tracks</dt><dd>{detections === null && !tracks ? '—' : tracks}</dd></div>}
       </dl>
       <section className="vg-live-classes" aria-label="Visible vehicle classes">
         <h3>Vehicle classes</h3>
-        {entries.length === 0 ? <p>Observed vehicles will appear here.</p> :
+        {entries.length === 0 ? <p>—</p> :
           <ul>{entries.map(([label, count]) => <li key={label} className="vg-class-observation"><span>{label}</span><strong>{count}</strong><div className="vg-class-meter" aria-hidden="true"><span style={{width: (total > 0 ? Math.max(0, Math.min(100, count / total * 100)) : 0) + '%'}}/></div></li>)}</ul>}
       </section>
-      <div className="vg-live-speed">
-        <span>Fastest visible estimate</span>
+      {!frameClasses && <div className="vg-live-speed">
+        <span>Top speed</span>
         <strong>{fastest === null ? '—' : '≈' + Math.round(fastest) + ' km/h'}</strong>
-        <small>{calibrated ? 'Road-calibrated estimate · Within measured area' : 'Rough uncalibrated optical estimate'} · Not an enforcement measurement</small>
-      </div>
+        <small>{calibrated ? 'Estimated on the calibrated road area' : 'Uncalibrated estimate'}</small>
+      </div>}
       <details className="vg-live-performance">
         <summary>Performance {provider && <span>{provider === 'wasm' ? 'WASM' : 'WebGPU'}</span>}</summary>
         <dl>
