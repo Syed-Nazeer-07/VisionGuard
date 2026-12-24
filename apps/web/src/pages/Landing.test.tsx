@@ -35,7 +35,7 @@ describe('VisionGuard public landing experience', () => {
 
   it('never displays a fake live dashboard, sample video player, or fabricated metrics', () => {
     const html = renderLanding();
-    expect(html).toContain('Illustration of a night highway');
+    expect(html).toContain('Illustration of a tree-lined morning highway');
     expect(html).not.toContain('<video');
     expect(html).not.toContain('car-detection.mp4');
     expect(html).not.toContain('platform_preview.png');
