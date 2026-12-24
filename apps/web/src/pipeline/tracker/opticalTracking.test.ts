@@ -170,3 +170,23 @@ it('follows a fast close vehicle that moves outside the old 12-pixel search wind
   expect(moved.x).toBeCloseTo(58,0);
   expect(advanceOpticalTracks([target],textured(1,0),textured(1.11,68))).toHaveLength(0);
 });
+
+describe('repeating lane and grille textures', () => {
+  const bands = (time: number, shift=0): GrayFrame => {
+    const pixels = Uint8Array.from({length:8000}, (_,i) =>
+      ((i%100 - shift + 4)%4 < 2 ? 24 : 180) + (Math.floor(i/100)%4 < 2 ? 0 : 55));
+    return {time,width:100,height:80,sourceWidth:100,sourceHeight:80,pixels};
+  };
+  it('does not slide a stationary box toward the first equal match in a scan', () => {
+    const result = advanceOpticalTracks([vehicle],bands(0),bands(.05));
+    expect(result[0]).toMatchObject({x:vehicle.x,y:vehicle.y,vx:0,vy:0});
+  });
+  it('breaks a tie in the measured direction of travel', () => {
+    const [next] = advanceOpticalTracks([{...vehicle,vx:40}],bands(0),bands(.05,2));
+    expect(next).toMatchObject({x:vehicle.x+2,y:vehicle.y});
+  });
+  it('rejects apparent movement over an unchanged repeated pattern', () => {
+    const bridge = {...vehicle, isPredicted:true, vx:80};
+    expect(advanceOpticalTracks([bridge],bands(0),bands(.05))).toEqual([]);
+  });
+});

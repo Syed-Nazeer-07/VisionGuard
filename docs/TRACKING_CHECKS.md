@@ -39,3 +39,17 @@ The extra passes improved recall on this small sample at a cost in false positiv
 Use an independent camera set with frame-by-frame IDs and true exits. Include close passes, occlusion, distant motorcycles, turns, freight vehicles, buses, dark roads and scenes with more than 100 visible vehicles. Follow [browser evaluation](BROWSER_TRACKING_EVALUATION.md). Report recall and false positives by size and class, visible gaps, switches per 100 tracks, box overlap, centre error and time to clear departures. Do not score screen recordings with existing overlays as clean input.
 
 On the target Surface Laptop in Edge, compare one and four feeds using WebGPU and CPU fallback. Record cold and warm starts separately. Measure per-camera frame drops, sample age, stalls, memory and reacquisition over 30 minutes. Compare a compatible smaller model only with approved weights and the same held-out footage. No replacement model, server inference or automatic footage uploads were introduced.
+
+## Repeated textures and continuity · 25 December 2026
+
+Repeated patterns exposed a tie in the optical search. One stationary fixture moved from (105,112) to (101.5,108.5) in one update. Checking unchanged pixels first and evaluating patches in order of distance from expected motion kept the box at (105,112). With a two-pixel shift and matching velocity it moved to (107,112).
+
+Run the extended regression from the project root.
+
+```sh
+VITE_TRACKING_SOAK=1 npm test -w web -- continuity
+```
+
+The extended test advances 18,000 ticks per camera at 10 Hz of simulated time. It alternates detector updates among four independent channels, each with one car, truck, motorcycle and bus. After each channel's first update, the run had no missing boxes, ID changes or prediction-only frames. Maximum centre error stayed below two pixels in the synthetic 180 × 100 scenes. The normal test suite runs a shorter sequence.
+
+These are generated textures and perfect detector inputs with repeated reversals. The test does not use a network, video decoder, GPU or model. It cannot establish performance under real camera motion, traffic, occlusion or network delays.

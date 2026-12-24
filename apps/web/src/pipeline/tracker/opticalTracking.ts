@@ -100,6 +100,23 @@ function subpixelOffset(before: number, center: number, after: number): number {
   return curvature > 0 ? Math.max(-.5, Math.min(.5, (before - after) / (2 * curvature))) : 0;
 }
 
+// Scan from the expected motion outwards. Repeating textures can have
+// several equal-cost matches. A raster scan biased those ties up and left.
+// The search radius is bounded to 24, so reuse one small table per radius.
+const searchPatterns = new Map<number, Int8Array>();
+function offsetsByDistance(radius: number, step: number) {
+  const cached = searchPatterns.get(radius);
+  if (cached) return cached;
+  const offsets: [number,number][] = [];
+  for (let y = -radius; y <= radius; y += step) {
+    for (let x = -radius; x <= radius; x += step) offsets.push([x,y]);
+  }
+  offsets.sort(([x,y],[u,v]) => x*x + y*y - u*u - v*v);
+  const pattern = Int8Array.from(offsets.flat());
+  searchPatterns.set(radius, pattern);
+  return pattern;
+}
+
 function matchFeature(
   previous: GrayFrame,
   current: GrayFrame,
@@ -167,8 +184,15 @@ function matchFeature(
       seeds.push({dx,dy,error});seeds.sort((a,b)=>a.error-b.error);if(seeds.length>5)seeds.pop();
     }
   };
-  for (let dy=cy-radius;dy<=cy+radius;dy+=step) {
-    for (let dx=cx-radius;dx<=cx+radius;dx+=step) consider(dx,dy,step===2);
+  // A stationary patch can be identical at several positions along a lane
+  // marking. Never turn an unchanged patch into evidence of motion.
+  if (patchError(left,top,1) === 0) {
+    return { dx:0, dy:0, x:left, y:top, error:0 };
+  }
+  const pattern = offsetsByDistance(radius,step);
+  for (let i=0; i<pattern.length; i+=2) {
+    consider(cx+pattern[i], cy+pattern[i+1], step===2);
+    if (best === 0) return {dx:bestDx,dy:bestDy,x:left,y:top,error:0};
   }
   if (step===2) for (const seed of seeds) {
     for(let dy=seed.dy-1;dy<=seed.dy+1;dy++)for(let dx=seed.dx-1;dx<=seed.dx+1;dx++) {
