@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowDown, ArrowRight, ArrowUpRight, ChevronRight, FileText, Film, History, LockKeyhole, Menu, Monitor, ScanLine, ShieldCheck, Video, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUpRight, ChevronRight, Film, Menu, Monitor, ScanLine, ShieldCheck, Video, X } from 'lucide-react';
 import { ThemeControl } from '../components/theme/ThemeControl';
 import '@fontsource/barlow-semi-condensed/latin-600.css';
+import '@fontsource/barlow-semi-condensed/latin-700.css';
 import './Landing.css';
 
 const sections = [
@@ -24,23 +25,31 @@ const sampleBoxes = [
   [654,407,47,48], [456,542,72,52], [543,662,114,57], [631,472,34,26]
 ];
 
-// Hand-placed boxes for the illustrative hero photograph, in its 1376 × 768 pixels.
-const sceneBoxes: [number, number, number, number, string?][] = [
-  [475,506,142,174,'van'], [269,463,117,96,'car'], [449,357,72,57], [625,361,61,61,'car'],
-  [596,286,43,34], [722,257,54,77,'truck'], [642,214,43,44], [886,229,56,70],
-  [927,275,147,152,'truck'], [1158,326,46,36,'car']
+type Kind = 'car' | 'truck' | 'bus' | 'motorcycle';
+const kinds: [Kind | 'all', string][] = [['all','Everything'], ['car','Cars'], ['truck','Trucks'], ['bus','Buses'], ['motorcycle','Motorcycles']];
+
+// An illustration, not detector output: [kind, starting position in %] for each lane.
+const lanes: { seconds: number; reverse?: boolean; vehicles: [Kind, number][] }[] = [
+  { seconds: 17, reverse: true, vehicles: [['car',8], ['truck',41], ['car',76]] },
+  { seconds: 23, reverse: true, vehicles: [['bus',22], ['motorcycle',58], ['car',88]] },
+  { seconds: 20, vehicles: [['truck',12], ['car',49], ['motorcycle',80]] },
+  { seconds: 14, vehicles: [['car',4], ['car',37], ['bus',66]] }
 ];
 
-// Corner brackets around a box.
-const brackets = (x: number, y: number, w: number, h: number) => {
-  const c = Math.min(16, w / 3, h / 3);
-  return `M${x} ${y+c}V${y}H${x+c} M${x+w-c} ${y}H${x+w}V${y+c} M${x+w} ${y+h-c}V${y+h}H${x+w-c} M${x+c} ${y+h}H${x}V${y+h-c}`;
-};
+// Top view, facing right.
+function Vehicle({ kind }: { kind: Kind }) {
+  if (kind === 'truck') return <svg viewBox="0 0 190 60"><rect x="2" y="4" width="134" height="52" rx="5"/><rect x="142" y="8" width="46" height="44" rx="12"/><path d="M166 13h9q6 17 0 34h-9z"/></svg>;
+  if (kind === 'bus') return <svg viewBox="0 0 170 60"><rect x="2" y="5" width="166" height="50" rx="14"/><path d="M148 11h9q8 19 0 38h-9zM22 14h22v32H22zM54 14h22v32H54zM86 14h22v32H86z"/></svg>;
+  if (kind === 'motorcycle') return <svg viewBox="0 0 54 34"><rect x="2" y="13" width="50" height="8" rx="4"/><ellipse cx="26" cy="17" rx="13" ry="9"/><path d="M35 3h4v28h-4z"/></svg>;
+  return <svg viewBox="0 0 100 52"><rect x="2" y="3" width="96" height="46" rx="18"/><path d="M62 9h10q9 17 0 34H62zM22 11h9v30h-9q-7-15 0-30z"/></svg>;
+}
 
 const rise = (i: number) => ({ 'data-rise': true, style: { '--i': i } as CSSProperties });
 
 export function Landing() {
   const [overlay, setOverlay] = useState(true);
+  const [filter, setFilter] = useState<Kind | 'all'>('all');
+  const [review, setReview] = useState<'Open' | 'Reviewed' | 'Dismissed'>('Open');
   const [mobileOpen, setMobileOpen] = useState(false);
   const [active, setActive] = useState('');
   const [scrolled, setScrolled] = useState(false);
@@ -123,35 +132,37 @@ export function Landing() {
     <main id="main">
       <section className="vgn-hero">
         <div className="vgn-shell vgn-hero-content">
-          <h1><span><span>Track vehicles.</span></span> <span><span>Review traffic.</span></span></h1>
-          <div className="vgn-hero-lede">
-            <p>Follow cars, trucks, buses and motorcycles across live cameras or recorded video in your browser.</p>
+          <h1><span><span>Every vehicle,</span></span> <span><span className="vgn-locked">tracked.</span></span></h1>
+          <div className="vgn-hero-row">
+            <p>VisionGuard follows cars, trucks, buses and motorcycles across live cameras or recorded video, right in your browser.</p>
             <div className="vgn-hero-actions">
-              <a href="/register" className="vgn-button vgn-button-accent">Get started <ArrowUpRight size={17}/></a>
-              <a href="#platform" className="vgn-text-action">Explore the workspace <ArrowDown size={16}/></a>
+              <a href="/register" className="vgn-button vgn-button-accent">Get started <ArrowUpRight size={18}/></a>
+              <a href="#platform" className="vgn-button vgn-button-line">See a real frame <ArrowDown size={17}/></a>
             </div>
           </div>
         </div>
-        <figure className="vgn-hero-demo vgn-shell">
-          <div className="vgn-scene">
-            <img src="/signin_hero.jpg" fetchPriority="high" decoding="async"
-              alt="Traffic camera overlooking a multilane highway"/>
-            <svg viewBox="0 0 1376 768" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-              {sceneBoxes.map(([x,y,w,h,label]) => <g key={x} style={{ '--delay': `${(.7 + x / 1376 * 2).toFixed(2)}s` } as CSSProperties}>
-                <path d={brackets(x,y,w,h)}/>
-                {label && <><rect x={x} y={y-24} width={label.length * 9 + 14} height="19" rx="3"/><text x={x+7} y={y-10}>{label}</text></>}
-              </g>)}
-            </svg>
-            <span className="vgn-scan" aria-hidden="true"/>
+        <figure className="vgn-hero-demo">
+          <div className="vgn-road" data-filter={filter} role="img" aria-label="Illustration of vehicles on a four-lane road, each outlined and labelled by type">
+            {lanes.map((lane, row) => <div className="vgn-road-lane" data-reverse={lane.reverse || undefined} key={row}>
+              {lane.vehicles.map(([kind, at]) => <div className="vgn-run" key={at}
+                style={{ '--at': at + '%', animationDuration: lane.seconds + 's', animationDelay: -(lane.seconds * at / 100) + 's' } as CSSProperties}>
+                <span className="vgn-vehicle" data-kind={kind}><Vehicle kind={kind}/><i/><b>{kind}</b></span>
+              </div>)}
+            </div>)}
           </div>
-          <figcaption><span>Traffic monitoring</span><span>Illustrative scene and overlay</span></figcaption>
+          <figcaption className="vgn-shell">
+            <div role="group" aria-label="Highlight a vehicle type">
+              {kinds.map(([id, label]) => <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>)}
+            </div>
+            <span>Illustration. Pick a type to isolate it.</span>
+          </figcaption>
         </figure>
       </section>
 
       <section className="vgn-section vgn-shell vgn-reveal" id="platform">
         <div className="vgn-product-showcase">
           <div className="vgn-product-heading">
-            <h2>Review a motorway frame</h2>
+            <h2>This is a real motorway.</h2>
             <figure className="vgn-example">
               <div>
                 <img src="/imagery/motorway-recording-frame.webp" width="960" height="540" loading="lazy"
@@ -165,35 +176,27 @@ export function Landing() {
                 <a href="https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm">Kathinka Engels · CC BY 4.0</a>
               </figcaption>
             </figure>
-            <a href="/register" className="vgn-text-action">Open the workspace <ArrowRight size={16}/></a>
           </div>
           <div className="vgn-feature-strip" aria-label="Analysis capabilities">
-            <div {...rise(0)}><ScanLine size={25} strokeWidth={1.5} aria-hidden="true"/><div><h3>Vehicle detection</h3><p>Identify vehicle classes in the footage.</p></div></div>
-            <div {...rise(1)}><History size={25} strokeWidth={1.5} aria-hidden="true"/><div><h3>Movement tracking</h3><p>Follow vehicle tracks across consecutive frames.</p></div></div>
-            <div {...rise(2)}><FileText size={25} strokeWidth={1.5} aria-hidden="true"/><div><h3>Structured findings</h3><p>Keep session summaries and export observations for further review.</p></div></div>
+            <div {...rise(0)}><h3>Vehicle detection</h3><p>Boxes and classes for what is on the road.</p></div>
+            <div {...rise(1)}><h3>Movement tracking</h3><p>Each vehicle keeps its track across frames.</p></div>
+            <div {...rise(2)}><h3>Structured findings</h3><p>Session summaries you can return to and export.</p></div>
           </div>
+          <a href="/register" className="vgn-text-action">Open the workspace <ArrowRight size={16}/></a>
         </div>
       </section>
 
-      <section className="vgn-capabilities vgn-section vgn-reveal" id="capabilities">
-        <div className="vgn-shell">
-          <div className="vgn-section-heading vgn-source-heading">
-            <div><h2>Choose a source.</h2></div>
-          </div>
-          <div className="vgn-source-grid">
-            <article {...rise(0)}><Film size={28} strokeWidth={1.5}/><div><h3>Recorded video</h3><p>Open a local recording and inspect traffic at your own pace.</p></div></article>
-            <article {...rise(1)}><Video size={28} strokeWidth={1.5}/><div><h3>Live camera</h3><p>Connect a supported camera with your browser's permission.</p></div></article>
-            <article {...rise(2)}><Monitor size={28} strokeWidth={1.5}/><div><h3>Browser tab</h3><p>Share a browser tab to analyze the video playing there.</p></div></article>
-          </div>
-        </div>
-        <div className="vgn-shell vgn-capability-grid">
-          <div><ScanLine size={28}/><h2>Review movement.</h2><p>Compare traffic by vehicle type and export observations from saved sessions.</p></div>
-          <div><LockKeyhole size={27}/><h2>Keep control of footage.</h2><p>Detection runs in your browser. Saving an original on this device is optional. Cloud video backup requires explicit upload.</p></div>
+      <section className="vgn-sources vgn-section vgn-reveal" id="capabilities">
+        <div className="vgn-shell"><h2>Point it at anything that moves.</h2></div>
+        <div className="vgn-source-grid">
+          <article {...rise(0)}><div className="vgn-shell"><h3>Recorded video</h3><p>Open a local recording and inspect traffic at your own pace.</p><Film aria-hidden="true"/></div></article>
+          <article {...rise(1)}><div className="vgn-shell"><h3>Live camera</h3><p>Connect a supported camera with your browser's permission.</p><Video aria-hidden="true"/></div></article>
+          <article {...rise(2)}><div className="vgn-shell"><h3>Browser tab</h3><p>Share a browser tab to analyze the video playing there.</p><Monitor aria-hidden="true"/></div></article>
         </div>
       </section>
 
       <section className="vgn-section vgn-shell vgn-reveal" id="workflow">
-        <div className="vgn-section-heading"><h2>How it works</h2></div>
+        <h2>Three stops from footage to report.</h2>
         <ol className="vgn-workflow">
           <li {...rise(0)}><h3>Choose a source</h3><p>Upload a recording or try the included motorway sample.</p></li>
           <li {...rise(1)}><h3>Inspect the scene</h3><p>Seek through the recording or slow playback to give the detector more time per second of footage.</p></li>
@@ -202,31 +205,36 @@ export function Landing() {
       </section>
 
       <section className="vgn-records vgn-section vgn-reveal" id="records">
-        <div className="vgn-shell">
-          <div className="vgn-section-heading">
-            <div><h2>Turn footage into findings.</h2></div>
-            <p>The recording is only the beginning. Return to your sessions, inspect observations and keep your findings organized.</p>
+        <div className="vgn-shell vgn-records-layout">
+          <div>
+            <h2>A flag is a question. You answer it.</h2>
+            <p>Revisit session history, inspect flagged observations, then review, dismiss or reopen them. Download summaries as PDF or CSV and review records as CSV.</p>
           </div>
-          <div className="vgn-record-grid">
-            <article {...rise(0)}><History size={30} strokeWidth={1.5}/><h3>Session history</h3><p>Revisit saved analyses, vehicle classes and observed tracks.</p><span>History &amp; analytics</span></article>
-            <article {...rise(1)}><ShieldCheck size={30} strokeWidth={1.5}/><h3>Human review</h3><p>Inspect flagged observations, then review, dismiss or reopen them.</p><span>Incident review</span></article>
-            <article {...rise(2)}><FileText size={30} strokeWidth={1.5}/><h3>Export findings</h3><p>Download session summaries as PDF or CSV and review records as CSV.</p><span>Reports</span></article>
+          <div className="vgn-ticket" data-state={review}>
+            <div className="vgn-ticket-head"><ShieldCheck size={20} aria-hidden="true"/> Example review candidate</div>
+            <strong>Vehicle flagged for a closer look</strong>
+            <p>Flags are prompts for human judgment, not proof of an offence.</p>
+            <output aria-live="polite">{review}</output>
+            <div className="vgn-ticket-actions">
+              {review === 'Open'
+                ? <><button type="button" onClick={() => setReview('Reviewed')}>Mark reviewed</button><button type="button" onClick={() => setReview('Dismissed')}>Dismiss</button></>
+                : <button type="button" onClick={() => setReview('Open')}>Reopen</button>}
+            </div>
           </div>
         </div>
       </section>
 
-      <section className="vgn-section vgn-shell vgn-reveal vgn-engine" id="technology">
-        <div className="vgn-engine-copy">
-          <h2>Intelligence, closer to the source.</h2>
-          <p>VisionGuard uses YOLO11s and browser-based tracking to analyze traffic footage. Original recordings are not automatically uploaded for detection.</p>
-          <a href="/register" className="vgn-text-action">Explore the workspace <ArrowRight size={16}/></a>
-        </div>
-        <div className="vgn-engine-diagram" aria-label="How browser analysis works">
-          <div><span>01</span><Film size={24} strokeWidth={1.5}/><strong>Video input</strong><small>Recording or authorized capture</small></div>
-          <ArrowDown size={19} aria-hidden="true"/>
-          <div><span>02</span><ScanLine size={24} strokeWidth={1.5}/><strong>Browser inference</strong><small>YOLO11s and vehicle tracking</small></div>
-          <ArrowDown size={19} aria-hidden="true"/>
-          <div><span>03</span><FileText size={24} strokeWidth={1.5}/><strong>Session records</strong><small>Review, analytics and exports</small></div>
+      <section className="vgn-section vgn-shell vgn-reveal" id="technology">
+        <h2>Your footage stays put.</h2>
+        <div className="vgn-sides">
+          <div {...rise(0)}><h3>Stays in your browser</h3><dl>
+            <div><dt>Detection</dt><dd>YOLO11s and vehicle tracking run on your device.</dd></div>
+            <div><dt>Original recordings</dt><dd>Not uploaded for detection. Saving a copy on this device is optional.</dd></div>
+          </dl></div>
+          <div {...rise(1)}><h3>Leaves only if you choose</h3><dl>
+            <div><dt>Video backup</dt><dd>Cloud video backup requires explicit upload.</dd></div>
+            <div><dt>Session details</dt><dd>Cloud synchronization of analysis metadata is optional.</dd></div>
+          </dl></div>
         </div>
       </section>
 
@@ -243,9 +251,8 @@ export function Landing() {
       </section>
 
       <section className="vgn-cta">
-        <span className="vgn-lane" aria-hidden="true"/>
-        <div className="vgn-shell">
-          <div><h2>Ready to analyze?</h2><p className="vgn-cta-copy">Try the included footage or bring a recording of your own.</p></div>
+                <div className="vgn-shell">
+          <div><h2>Put it on the road.</h2><p className="vgn-cta-copy">Try the included footage or bring a recording of your own.</p></div>
           <div className="vgn-cta-actions">
             <a href="/register" className="vgn-button vgn-button-accent">Get started <ArrowUpRight size={17}/></a>
             <a href="/login" className="vgn-text-action">Sign in <ArrowRight size={16}/></a>

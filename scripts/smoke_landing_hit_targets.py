@@ -171,14 +171,8 @@ def check_responsive_geometry(driver, width: int, height: int):
     WebDriverWait(driver, 5).until(lambda d: d.find_element(By.TAG_NAME, "html").get_attribute("data-theme") == "dark")
     Select(theme).select_by_value("system")
 
-    frame = driver.find_element(By.CSS_SELECTOR, '.vgn-hero-demo img')
-    driver.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'})", frame)
-    WebDriverWait(driver, 5).until(lambda d: d.execute_script("""
-        const frame = document.querySelector('.vgn-hero-demo img');
-        return frame?.complete && frame.naturalWidth > 0 &&
-          frame.getAttribute('src') === '/signin_hero.jpg';
-    """))
-    assert len(driver.find_elements(By.CSS_SELECTOR, '.vgn-hero img')) == 1
+    road = driver.find_element(By.CSS_SELECTOR, '.vgn-hero-demo .vgn-road')
+    assert road.is_displayed() and road.size['height'] > 200
     toggle = driver.find_element(By.CSS_SELECTOR, '#platform figure button')
     driver.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'})", toggle)
     WebDriverWait(driver, 10).until(lambda d: d.execute_script('''

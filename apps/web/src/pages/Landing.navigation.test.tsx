@@ -50,11 +50,13 @@ function expectNativeRouteClick(selector: string, destination: string) {
 }
 
 describe('native browser navigation from the public landing page', () => {
-  it('keeps a single hero image and a working workspace entry link', () => {
+  it('isolates vehicle types on the road and keeps a working workspace entry link', () => {
     const { host, dispose } = mountLanding();
     try {
-      expect(host.querySelector('.vgn-hero-demo img')?.getAttribute('src')).toBe('/signin_hero.jpg');
-      expect(host.querySelectorAll('.vgn-hero img')).toHaveLength(1);
+      const trucks = Array.from(host.querySelectorAll<HTMLButtonElement>('.vgn-hero-demo button'))
+        .find(button => button.textContent === 'Trucks')!;
+      act(() => trucks.click());
+      expect(host.querySelector('.vgn-road')?.getAttribute('data-filter')).toBe('truck');
       expect(host.querySelector('#platform img')?.getAttribute('src')).toBe('/imagery/motorway-recording-frame.webp');
       const toggle = host.querySelector<HTMLButtonElement>('.vgn-example button')!;
       expect(host.querySelectorAll('.vgn-example rect')).toHaveLength(9);
