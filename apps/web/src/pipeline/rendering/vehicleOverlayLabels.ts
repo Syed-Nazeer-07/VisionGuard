@@ -1,18 +1,18 @@
-/** Full label for a clear vehicle box; compact class tag for crowded scenes.
- * Missing speed is not a fault. Do not add a placeholder to every vehicle. */
+/** Keep a speed reading in every available label size when there is real
+ * speed evidence. IDs and then class names yield space before speed does. */
 export interface VehicleLabelSource {
   id: number;
   className: string;
-  speedKmh: number | null;
+  speedKmh?: number | null;
   isPredicted?: boolean;
   provisional?: boolean;
 }
 
-export function vehicleOverlayLabels(track: VehicleLabelSource): readonly [string, string, string] {
+export function vehicleOverlayLabels(track: VehicleLabelSource, idPrefix = '#'): readonly [string, string, string] {
   const vehicleClass = track.className.trim().toUpperCase() || 'VEHICLE';
   if (track.provisional) return [vehicleClass, vehicleClass, vehicleClass];
-  const identity = '#' + track.id + ' ' + vehicleClass;
-  const speed = !track.isPredicted && track.speedKmh !== null && Number.isFinite(track.speedKmh) &&
-    track.speedKmh >= 0 && track.speedKmh <= 160 ? ' ≈' + Math.round(track.speedKmh) + ' km/h*' : '';
-  return [identity + speed, identity, vehicleClass];
+  const identity = idPrefix + track.id + ' ' + vehicleClass;
+  const speed = !track.isPredicted && track.speedKmh != null && Number.isFinite(track.speedKmh) &&
+    track.speedKmh >= 0 && track.speedKmh <= 160 ? '≈' + Math.round(track.speedKmh) + ' km/h' : '';
+  return speed ? [identity + ' ' + speed, vehicleClass + ' ' + speed, speed] : [identity, identity, vehicleClass];
 }

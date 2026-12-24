@@ -34,12 +34,12 @@ describe('stable, speed-preserving vehicle labels', () => {
     expect(p.variant).toBe(2);
   });
   it('new distant vehicles keep the compact version, which still contains speed text', () => {
-    const labels = ['#7 CAR ≈45 km/h*', '#7 ≈45 km/h*'];
+    const labels = ['#7 CAR ≈45 km/h', 'CAR ≈45 km/h'];
     const placement = placeLiveLabel(box(200, 130, 18, 17), bounds,
       [119, 80], [])!;
     expect(placement.variant).toBe(1);
-    expect(labels[placement.variant]).toContain('km/h*');
-    expect(labels[placement.variant]).toContain('#7');
+    expect(labels[placement.variant]).toContain('km/h');
+    expect(labels[placement.variant]).toContain('CAR');
   });
   it('new overlapping labels try another slot, without hiding detection boxes', () => {
     const a = placeLiveLabel(box(100,140), bounds, [90,60],[])!;

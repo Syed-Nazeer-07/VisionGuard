@@ -9,7 +9,8 @@ const track: PersistentTrack = {
 function canvas() {
   return {
     save: vi.fn(), restore: vi.fn(), scale: vi.fn(), beginPath: vi.fn(),
-    rect: vi.fn(), clip: vi.fn(), setLineDash: vi.fn(), strokeRect: vi.fn()
+    rect: vi.fn(), clip: vi.fn(), setLineDash: vi.fn(), strokeRect: vi.fn(),
+    measureText: vi.fn((label:string)=>({width:label.length*6})),fillRect:vi.fn(),fillText:vi.fn()
   };
 }
 const frame = { width: 400, height: 800 };
@@ -33,4 +34,12 @@ describe('live overlay renderer', () => {
     expect(seen).toEqual([track]);
     expect(context.strokeRect).not.toHaveBeenCalled();
   });
+});
+
+it('preserves km/h when a distant vehicle uses a compact or previously anchored shortest label',()=>{
+  const context=canvas();
+  const distant={...track,w:20,h:24,speedKmh:42};
+  const anchors=new Map([[distant.id,{slot:0,variant:2,lastSeenMs:990}]]);
+  paintLiveOverlay(context as unknown as CanvasRenderingContext2D,[distant],frame,viewport,anchors,1000,{boxes:true,labels:true});
+  expect(context.fillText).toHaveBeenCalledWith('≈42 km/h',expect.any(Number),expect.any(Number));
 });
