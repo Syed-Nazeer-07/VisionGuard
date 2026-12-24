@@ -1,4 +1,5 @@
 import type { LiveTrack } from '../pipeline/tracker/liveProjection';
+import { vehicleOverlayLabels } from '../pipeline/rendering/vehicleOverlayLabels';
 import { placeLiveLabel, type OverlayRect } from '../pipeline/rendering/liveLabelPlacement';
 
 /** Coordinates originate in the exact bounded frame submitted to YOLO. */
@@ -16,10 +17,8 @@ export function paintMonitorTracks(ctx: CanvasRenderingContext2D, tracks: readon
     ctx.strokeStyle = t.provisional || t.isPredicted ? '#c0d7cf' : '#50edb1';
     ctx.setLineDash(t.provisional || t.isPredicted ? [4, 3] : []);
     ctx.strokeRect(x, y, t.w, t.h);
-    const compact = (t.id > 0 ? prefix + '-' + t.id + ' ' : '') + t.className.toUpperCase();
-    const speed = !t.provisional && !t.isPredicted && t.speedKmh != null && Number.isFinite(t.speedKmh) ? ' ≈' + Math.round(t.speedKmh) + ' km/h' : '';
-    const label = compact + ' ' + Math.round(t.confidence * 100) + '%' + speed;
-    const labels = [label, compact + speed, t.className.toUpperCase()];
+    const labels = [...vehicleOverlayLabels(t, prefix + '-')];
+    if (Number.isFinite(t.confidence) && t.confidence >= 0 && t.confidence <= 1) labels[0] += ' ' + Math.round(t.confidence * 100) + '%';
     const placement = placeLiveLabel({ x, y, w: t.w, h: t.h }, bounds,
       labels.map(l => ctx.measureText(l).width + 10), occupied);
     if (!placement) continue;

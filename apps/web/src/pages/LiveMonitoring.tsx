@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Activity, CircleAlert, ExternalLink, Grid2X2, Play, Pause, RefreshCw, ScanLine, Video } from 'lucide-react';
 import { MONITOR_SOURCES, availableMonitorSources, CALTRANS_POLICY, CALTRANS_TERMS, IOWA_CATALOG, IOWA_TERMS } from '../monitoring/sources';
 import { RoadCalibrationControl } from '../components/analysis/RoadCalibrationControl';
-import { freshCalibratedSpeed, updateCalibratedSpeed, roadGroundPoint, type RoadCalibration, type CalibratedSpeedHistory } from '../pipeline/tracker/roadCalibration';
+import type { RoadCalibration } from '../pipeline/tracker/roadCalibration';
+import { CameraSpeedEstimator, fastestObservedSpeed } from '../monitoring/speed';
 import { FullscreenFeed } from '../monitoring/FullscreenFeed';
 import { MonitorFeed, type FeedElements, type FeedEvent, type FeedStatus } from '../monitoring/MonitorFeed';
 import { freshMonitorFrame, MIN_SAMPLE_INTERVAL_MS, nextFocusedMonitorSlot, STALL_MS } from '../monitoring/schedule';
@@ -20,20 +21,20 @@ import { useAuthStore } from '../store/auth';
 import '../styles/live-monitoring.css';
 
 const MODEL_PATH = resolveDeployedModelUrl(import.meta.env.VITE_YOLO_MODEL_URL, import.meta.env.PROD);
-type Sample = { at: number; mediaTime: number; tracks: LiveTrack[]; detections: number; ms: number; hz: number; classes: Record<string, number> };
+type Sample = { at: number; mediaTime: number; tracks: LiveTrack[]; detections: number; ms: number; hz: number; classes: Record<string, number>; fastestKmh: number | null };
 type TileState = { status: FeedStatus; message?: string; sample?: Sample; aiError?: string; resolution?: string };
 type Slot = {
   elements: FeedElements | null; generation: number; status: FeedStatus; mediaTime: number;
   frameAt: number; lastSubmitted: number; submittedMedia: number; sample?: Sample;
   lastResultAt: number; failed: boolean; consecutiveErrors: number; captureSize: string;
-  history: GrayFrame[]; speedHistory: Map<number, CalibratedSpeedHistory>; smoother: LiveBoxSmoother; opticalCost: number; resolution?: string; grayCanvas?: HTMLCanvasElement;
+  history: GrayFrame[]; speedEstimator: CameraSpeedEstimator; smoother: LiveBoxSmoother; opticalCost: number; resolution?: string; grayCanvas?: HTMLCanvasElement;
   optical?: { frame: GrayFrame; boxes: PersistentTrack[] };
   stableId: number; stableAssignments: Map<number, number>; sampleOrdinal: number;
 };
 type Pending = { id: number; slot: number; generation: number; at: number; mediaTime: number; gray: GrayFrame | null; detail: boolean };
 const makeSlots = (): Slot[] => MONITOR_SOURCES.map(() => ({
   elements: null, generation: 0, status: 'idle', mediaTime: -1, frameAt: 0,
-  lastSubmitted: -Infinity, submittedMedia: -1, lastResultAt: 0, failed: false, consecutiveErrors: 0, captureSize: "", history: [], speedHistory: new Map(), smoother: new LiveBoxSmoother(), opticalCost: 0, stableId: 1, stableAssignments: new Map(), sampleOrdinal: 0
+  lastSubmitted: -Infinity, submittedMedia: -1, lastResultAt: 0, failed: false, consecutiveErrors: 0, captureSize: "", history: [], speedEstimator: new CameraSpeedEstimator(), smoother: new LiveBoxSmoother(), opticalCost: 0, stableId: 1, stableAssignments: new Map(), sampleOrdinal: 0
 }));
 const makeTiles = (): TileState[] => MONITOR_SOURCES.map(() => ({ status: 'idle' }));
 const clearCanvas = (canvas?: HTMLCanvasElement | null) => {
@@ -62,20 +63,12 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     const next=calibrationRef.current.map((old,n)=>n===i?value:old);
     calibrationRef.current=next;setCalibrations(next);
     const slot=slots.current[i];
-    slot.speedHistory.clear();
+    slot.speedEstimator.clear();
     if(slot.optical)slot.optical.boxes=slot.optical.boxes.map(t=>({...t,speedKmh:null}));
+    if(slot.sample){slot.sample={...slot.sample,fastestKmh:null};updateTile(i,{sample:slot.sample});}
   }
   function attachSpeeds<T extends LiveTrack>(i:number,boxes:T[],frame:GrayFrame):T[] {
-    const calibration=calibrationRef.current[i],slot=slots.current[i];
-    if(!calibration)return boxes;
-    for(const [id,history] of slot.speedHistory) if(frame.time-(history.points.at(-1)?.time??-Infinity)>2.5)slot.speedHistory.delete(id);
-    return boxes.map(t=>{
-      if(t.provisional||t.isPredicted)return {...t,speedKmh:null};
-      const estimate=updateCalibratedSpeed(slot.speedHistory.get(t.id)??freshCalibratedSpeed(),
-        roadGroundPoint(calibration,t,frame.sourceWidth,frame.sourceHeight),frame.time);
-      slot.speedHistory.set(t.id,estimate);
-      return {...t,speedKmh:estimate.kmh};
-    });
+    return slots.current[i].speedEstimator.attach(boxes,frame,calibrationRef.current[i]);
   }
   const [tiles, setTiles] = useState(makeTiles);
   const [enhancedDetail,setEnhancedDetail]=useState(false);
@@ -107,7 +100,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     slot.history = [];
     slot.smoother.clear();
     slot.stableAssignments.clear();
-    slot.speedHistory.clear();
+    slot.speedEstimator.clear();
     if (calibrationRef.current[i]) setSlotCalibration(i,null);
     slot.opticalCost = 0;
     slot.resolution = undefined;
@@ -338,7 +331,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
       const classes: Record<string, number> = {};
       for (const b of monitorBoxes(event.tracks, detections)) classes[b.className] = (classes[b.className] ?? 0) + 1;
       const sample: Sample = { at: request.at, mediaTime: request.mediaTime,
-        tracks: event.tracks, detections: event.detectionCount, classes, ms: event.inferenceMs,
+        tracks: event.tracks, detections: event.detectionCount, classes, ms: event.inferenceMs, fastestKmh:null,
         hz: slot.lastResultAt ? 1000 / Math.max(1, now - slot.lastResultAt) : 0 };
       slot.lastResultAt = now;
       slot.sample = sample;
@@ -361,7 +354,9 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
         }
         const boxes=attachSpeeds(request.slot,corrected.tracks,current);
         slot.optical = boxes.length ? { frame: current, boxes } : undefined;
-        drawOverlay(request.slot, projectLiveTracks(boxes,current.time,slot.mediaTime,origin.sourceWidth,origin.sourceHeight),origin.sourceWidth,origin.sourceHeight);
+        const visible = projectLiveTracks(boxes,current.time,slot.mediaTime,origin.sourceWidth,origin.sourceHeight);
+        sample.fastestKmh = fastestObservedSpeed(visible);
+        drawOverlay(request.slot, visible,origin.sourceWidth,origin.sourceHeight);
       }
       updateTile(request.slot, { sample, aiError: undefined });
       // Avoid waiting another full polling interval when GPU work has finished.
@@ -415,6 +410,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
         slot.optical = undefined;
         slot.lastResultAt = 0;
         slot.stableAssignments.clear();
+        slot.speedEstimator.clear();
         slot.smoother.clear();
         clearCanvas(slot.elements?.overlay);
         updateTile(i, { sample: undefined });
@@ -460,7 +456,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     setEngine('Preparing cameras');
     setEngineError('');
     slots.current.forEach((slot, i) => {
-      slot.sample = undefined; slot.optical = undefined; slot.history = []; slot.stableAssignments.clear(); slot.failed = false; slot.consecutiveErrors = 0;
+      slot.sample = undefined; slot.optical = undefined; slot.history = []; slot.stableAssignments.clear(); slot.speedEstimator.clear(); slot.failed = false; slot.consecutiveErrors = 0;
       slot.submittedMedia = -1; slot.captureSize = ""; slot.lastResultAt = 0; slot.sampleOrdinal = 0;
       clearCanvas(slot.elements?.overlay);
       updateTile(i, { sample: undefined, aiError: undefined });
@@ -538,7 +534,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
             <div><small>AI latency</small><strong>{sample ? Math.round(sample.ms) + ' ms' : '—'}</strong></div>
             <div><small>Sample rate</small><strong>{sample?.hz ? sample.hz.toFixed(1) + ' FPS' : '—'}</strong></div>
           </div>
-          {sample && Object.keys(sample.classes).length > 0 && <div className="vg-monitor-classes" aria-label="Detected vehicle types">{Object.entries(sample.classes).map(([name, count]) => <span key={name}>{count} {name}{count !== 1 ? 's' : ''}</span>)}</div>}
+          {sample && (Object.keys(sample.classes).length > 0 || sample.fastestKmh !== null) && <div className="vg-monitor-classes" aria-label="Detected vehicle types and estimated speed">{Object.entries(sample.classes).map(([name, count]) => <span key={name}>{count} {name}{count !== 1 ? 's' : ''}</span>)}{tile.status === 'live' && sample.fastestKmh !== null && <span className="vg-monitor-speed" title={calibrations[i] ? 'Estimated maximum within measured road area' : 'Approximate maximum from observed vehicle motion, not an enforcement measurement'}>Max ≈{Math.round(sample.fastestKmh)} km/h</span>}</div>}
           {tile.aiError && <p className="vg-monitor-tile-error" role="status">{tile.aiError}</p>}
           <div className="vg-monitor-card-foot">
             <div className="vg-monitor-source-control"><select aria-label={'Camera ' + (i+1) + ' source'} value={source.id} onChange={e => changeSource(i, e.target.value)}>
@@ -557,7 +553,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     <footer className="vg-monitor-disclaimer">
       <strong>Source and processing</strong>
       <p>Streams play directly from Caltrans CWWP2 and Iowa DOT 511. No media is uploaded, recorded, or relayed by VisionGuard. The public feeds may be interrupted or repositioned. Use for traffic information and research; do not use for identifying individuals or enforcement. <a href={CALTRANS_POLICY} target="_blank" rel="noreferrer">Fair-use policy</a> · <a href={CALTRANS_TERMS} target="_blank" rel="noreferrer">Caltrans conditions</a> · <a href={IOWA_CATALOG} target="_blank" rel="noreferrer">Iowa DOT CC BY 4.0 catalog</a> · <a href={IOWA_TERMS} target="_blank" rel="noreferrer">Iowa DOT terms</a>.</p>
-      <p>AI marks detected vehicles directly on the continuous video. Confirmed tracks show an ID; other detections show their class and confidence. Boxes expire if pixel matching loses the vehicle or AI evidence becomes stale. Rates depend on this device, stream quality and model availability. Counts are per sample, not unique vehicle totals. Speed estimates require a measured road calibration on each fixed camera. Recalibrate after changes to the camera view.</p>
+      <p>AI marks detected vehicles directly on the continuous video. Confirmed tracks show an ID; other detections show their class and confidence. Boxes expire if pixel matching loses the vehicle or AI evidence becomes stale. Rates depend on this device, stream quality and model availability. Counts are per sample, not unique vehicle totals. Speed labels (≈ km/h) are rough estimates from actual image motion and typical vehicle widths, not enforcement measurements. Optional road calibration improves the distance scale within its measured area. Recalibrate after changes to the camera view.</p>
     </footer>
   </section>;
 }
