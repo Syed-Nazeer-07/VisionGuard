@@ -136,6 +136,17 @@ export function AppLayout() {
     navigate('/login', { replace: true });
   };
 
+  function warmCameraHosts() {
+    for (const origin of ['https://video.iowadot.gov','https://wzmedia.dot.ca.gov']) {
+      if (document.head.querySelector('link[rel="preconnect"][href="' + origin + '"]')) continue;
+      const link = document.createElement('link');
+      link.rel = 'preconnect';
+      link.href = origin;
+      link.crossOrigin = 'anonymous';
+      document.head.append(link);
+    }
+  }
+
   const menuGroup = (label: string, items: NavItem[]) => {
     const visible = items.filter(item => item.roles.includes(currentRole));
     if (!visible.length) return null;
@@ -148,6 +159,8 @@ export function AppLayout() {
           return <Link key={item.to} to={item.to} title={compactSidebar ? item.label : undefined}
             aria-current={active ? 'page' : undefined}
             aria-label={item.label}
+            onPointerEnter={item.to === '/app/monitor' ? warmCameraHosts : undefined}
+            onFocus={item.to === '/app/monitor' ? warmCameraHosts : undefined}
             onClick={() => setMobileOpen(false)}
             className={'vg-side-nav-item px-3 ' + (compactSidebar ? 'justify-center ' : '')}>
             <Icon size={18} strokeWidth={active ? 2.15 : 1.8} className="shrink-0"/>

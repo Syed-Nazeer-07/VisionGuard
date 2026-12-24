@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Activity, CircleAlert, ExternalLink, Grid2X2, Play, Pause, RefreshCw, ScanLine, Video } from 'lucide-react';
+import { CircleAlert, Play, Pause, RefreshCw } from 'lucide-react';
 import { MONITOR_SOURCES, availableMonitorSources, CALTRANS_POLICY, CALTRANS_TERMS, IOWA_CATALOG, IOWA_TERMS } from '../monitoring/sources';
 import { RoadCalibrationControl } from '../components/analysis/RoadCalibrationControl';
 import type { RoadCalibration } from '../pipeline/tracker/roadCalibration';
@@ -15,6 +15,7 @@ import { paintMonitorTracks } from '../monitoring/paint';
 import { trafficDetailDue, updatePrimaryInferenceMs } from '../pipeline/detector/detailCadence';
 import { resolveDeployedModelUrl } from '../services/modelUrl';
 import type { DetectorEvent, DetectorRequest } from '../pipeline/worker/detectorProtocol';
+import type { LiveLabelAnchor } from '../pipeline/rendering/liveLabelPlacement';
 import type { LiveTrack } from '../pipeline/tracker/liveProjection';
 import type { PersistentTrack } from '../pipeline/tracker/stableVehicles';
 import { useAuthStore } from '../store/auth';
@@ -24,6 +25,9 @@ const MODEL_PATH = resolveDeployedModelUrl(import.meta.env.VITE_YOLO_MODEL_URL, 
 type Sample = { at: number; mediaTime: number; tracks: LiveTrack[]; detections: number; ms: number; hz: number; classes: Record<string, number>; fastestKmh: number | null };
 type TileState = { status: FeedStatus; message?: string; sample?: Sample; aiError?: string; resolution?: string };
 type Slot = {
+  anchors: Map<number, LiveLabelAnchor>;
+  captureCanvas?: HTMLCanvasElement;
+  lastStatsAt?: number;
   elements: FeedElements | null; generation: number; status: FeedStatus; mediaTime: number;
   frameAt: number; lastSubmitted: number; submittedMedia: number; sample?: Sample;
   lastResultAt: number; failed: boolean; consecutiveErrors: number; captureSize: string;
@@ -33,13 +37,20 @@ type Slot = {
 };
 type Pending = { id: number; slot: number; generation: number; at: number; mediaTime: number; gray: GrayFrame | null; detail: boolean };
 const makeSlots = (): Slot[] => MONITOR_SOURCES.map(() => ({
-  elements: null, generation: 0, status: 'idle', mediaTime: -1, frameAt: 0,
+  anchors:new Map(), elements: null, generation: 0, status: 'idle', mediaTime: -1, frameAt: 0,
   lastSubmitted: -Infinity, submittedMedia: -1, lastResultAt: 0, failed: false, consecutiveErrors: 0, captureSize: "", history: [], speedEstimator: new CameraSpeedEstimator(), smoother: new LiveBoxSmoother(), opticalCost: 0, stableId: 1, stableAssignments: new Map(), sampleOrdinal: 0
 }));
 const makeTiles = (): TileState[] => MONITOR_SOURCES.map(() => ({ status: 'idle' }));
 const clearCanvas = (canvas?: HTMLCanvasElement | null) => {
   if (canvas) canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
 };
+
+export function visibleSummary(boxes: readonly LiveTrack[]) {
+  const tracks = boxes.filter(t => !t.provisional && !t.isPredicted);
+  const classes: Record<string,number> = {};
+  for (const track of tracks) classes[track.className] = (classes[track.className] ?? 0) + 1;
+  return {tracks, classes, fastestKmh: fastestObservedSpeed(tracks)};
+}
 
 export default function LiveMonitoring({ active = true }: { active?: boolean }) {
   const user = useAuthStore(state => state.user?.id);
@@ -73,6 +84,9 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
   const [tiles, setTiles] = useState(makeTiles);
   const [enhancedDetail,setEnhancedDetail]=useState(false);
   const detailRef=useRef(false);detailRef.current=enhancedDetail;
+  const [labels,setLabels] = useState(false);
+  const labelsRef = useRef(labels);
+  labelsRef.current = labels;
   const [engine, setEngine] = useState('Standby');
   const [engineError, setEngineError] = useState('');
   const [engineAttempt, setEngineAttempt] = useState(0);
@@ -92,13 +106,14 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     slot.submittedMedia = -1;
     slot.captureSize = "";
     slot.lastResultAt = 0;
+    slot.lastStatsAt = undefined;
     slot.sampleOrdinal = 0;
     slot.sample = undefined;
     slot.failed = false;
     slot.consecutiveErrors = 0;
     slot.optical = undefined;
     slot.history = [];
-    slot.smoother.clear();
+    slot.smoother.clear(); slot.anchors.clear();
     slot.stableAssignments.clear();
     slot.speedEstimator.clear();
     if (calibrationRef.current[i]) setSlotCalibration(i,null);
@@ -152,7 +167,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     if (event.status === 'offline' && triedSources.current[i].size < 2) {
       const current = sourceRef.current;
       const alternatives = availableMonitorSources(current, i).filter(s => s.id !== current[i].id && !triedSources.current[i].has(s.id));
-      const next = alternatives.find(s => s.provider === 'Caltrans') ?? alternatives[0];
+      const next = alternatives[0];
       if (next) { changeSource(i, next.id, true); return; }
     }
     if (event.status === 'buffering') {
@@ -179,6 +194,11 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     if (!el) return;
     const previous = slot.history.at(-1);
     const foreground = activeRef.current && !document.hidden;
+    // Offscreen HLS keeps advancing. Avoid a second worker competing with analysis.
+    if (!foreground && location.pathname === '/app/analyze') {
+      slot.history.length = 0; slot.optical = undefined;
+      return;
+    }
     const targetInterval = foreground ? Math.max(OPTICAL_INTERVAL_SEC, Math.min(.12, slot.opticalCost * .003)) : .18;
     if (previous && time - previous.time < targetInterval) {
       const optical = slot.optical;
@@ -233,14 +253,21 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     const ctx = overlay.getContext('2d');
     if (!ctx) return;
     ctx.clearRect(0, 0, width, height);
-    paintMonitorTracks(ctx, slots.current[i].smoother.update(boxes, time), width, height, 'C' + (i + 1));
+    const slot = slots.current[i];
+    const visible = boxes.filter(t => !t.provisional);
+    paintMonitorTracks(ctx, slot.smoother.update(visible, time), width, height, 'C' + (i + 1), labelsRef.current, slot.anchors);
+    if (slot.sample && performance.now() - (slot.lastStatsAt ?? -Infinity) >= 250) {
+      slot.lastStatsAt = performance.now();
+      slot.sample = {...slot.sample, ...visibleSummary(visible)};
+      updateTile(i,{sample:slot.sample});
+    }
   }
 
   // Clear the last visual overlay when the page is hidden or switched. Actual
   // playback and inference connections survive, but stale geometry must not
   // flash on screen while the browser resumes decoded-frame presentation.
   useEffect(() => {
-    const clear = () => slots.current.forEach(slot => { clearCanvas(slot.elements?.overlay); slot.smoother.clear(); });
+    const clear = () => slots.current.forEach(slot => { clearCanvas(slot.elements?.overlay); slot.smoother.clear(); slot.anchors.clear(); });
     clear();
     document.addEventListener('visibilitychange', clear);
     return () => document.removeEventListener('visibilitychange', clear);
@@ -329,9 +356,8 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
       const now = performance.now();
       const detections = event.detections ?? [];
       const classes: Record<string, number> = {};
-      for (const b of monitorBoxes(event.tracks, detections)) classes[b.className] = (classes[b.className] ?? 0) + 1;
       const sample: Sample = { at: request.at, mediaTime: request.mediaTime,
-        tracks: event.tracks, detections: event.detectionCount, classes, ms: event.inferenceMs, fastestKmh:null,
+        tracks: [], detections: event.detectionCount, classes, ms: event.inferenceMs, fastestKmh:null,
         hz: slot.lastResultAt ? 1000 / Math.max(1, now - slot.lastResultAt) : 0 };
       slot.lastResultAt = now;
       slot.sample = sample;
@@ -355,7 +381,8 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
         const boxes=attachSpeeds(request.slot,corrected.tracks,current);
         slot.optical = boxes.length ? { frame: current, boxes } : undefined;
         const visible = projectLiveTracks(boxes,current.time,slot.mediaTime,origin.sourceWidth,origin.sourceHeight);
-        sample.fastestKmh = fastestObservedSpeed(visible);
+        Object.assign(sample, visibleSummary(visible));
+        slot.lastStatsAt = performance.now();
         drawOverlay(request.slot, visible,origin.sourceWidth,origin.sourceHeight);
       }
       updateTile(request.slot, { sample, aiError: undefined });
@@ -383,13 +410,13 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
       }
       if (!ready && now - startupAt > 120_000) { failEngine('Model startup timed out.'); return; }
       if ((pending && now - pending.at > 25_000) || (captureBusy && now - capturedStarted > 25_000)) { failEngine('Inference timed out. Retry the shared AI engine.'); return; }
-      if (!ready || !worker || pending || captureBusy) return;
+      if (!ready || !worker || pending || captureBusy || (!activeRef.current && location.pathname === '/app/analyze')) return;
       const eligible = slots.current.map(slot => slot.status === 'live' && !slot.failed &&
         slot.elements && !slot.elements.video.paused && !slot.elements.video.seeking &&
         slot.elements.video.readyState >= 2 && now - slot.frameAt < 2500 &&
         slot.mediaTime > slot.submittedMedia + .001 && now - slot.lastSubmitted >= (activeRef.current && !document.hidden ? MIN_SAMPLE_INTERVAL_MS : 1250));
       const focus = activeRef.current && !document.hidden ? focusRef.current : null;
-      const pick = nextFocusedMonitorSlot(cursor, eligible.map(Boolean), focus, previousPick);
+      const pick = nextFocusedMonitorSlot(cursor, eligible.map(Boolean), focus, previousPick, slots.current.map(s=>s.lastSubmitted));
       if (pick === null) return;
       const { index: i, cursor: nextCursor } = pick;
       cursor = nextCursor;
@@ -409,15 +436,15 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
         slot.sample = undefined;
         slot.optical = undefined;
         slot.lastResultAt = 0;
+    slot.lastStatsAt = undefined;
         slot.stableAssignments.clear();
         slot.speedEstimator.clear();
-        slot.smoother.clear();
+        slot.smoother.clear(); slot.anchors.clear();
         clearCanvas(slot.elements?.overlay);
         updateTile(i, { sample: undefined });
       }
       slot.captureSize = size;
-      const frame = document.createElement('canvas');
-      frame.width = width; frame.height = height;
+      const frame = slot.captureCanvas ??= document.createElement('canvas');
       const request: Pending = { id: ++sequence.current, slot: i, generation: slot.generation,
         at: now, mediaTime: slot.mediaTime, gray: null, detail: false };
       slot.lastSubmitted = now;
@@ -426,19 +453,20 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
       capturedStarted = now;
       let bitmap: ImageBitmap | null = null;
       try {
+        const peers = slots.current.filter(s => s.status === 'live');
+        const budget = primaryModelMs * peers.length;
+        const detail = activeRef.current && !document.hidden && trafficDetailDue(gpu?'webgpu':'wasm', primaryModelMs, ++slot.sampleOrdinal,
+          detailRef.current) && (detailRef.current || budget <= 360 || focus === i);
+        request.detail = detail;
+        const scale = Math.min(1,(detail ? 1280 : 640)/Math.max(video.videoWidth,video.videoHeight));
+        const w = Math.round(video.videoWidth*scale), h = Math.round(video.videoHeight*scale);
+        if (frame.width !== w) frame.width = w;
+        if (frame.height !== h) frame.height = h;
         const ctx = frame.getContext('2d');
         if (!ctx) throw new Error('Canvas unavailable.');
-        const detail=activeRef.current && !document.hidden && trafficDetailDue(gpu?'webgpu':'wasm',primaryModelMs,++slot.sampleOrdinal,detailRef.current);
-        request.detail = detail;
-        let input=frame;
-        if(detail && Math.max(video.videoWidth,video.videoHeight)>640){
-          const scale=Math.min(1,1280/Math.max(video.videoWidth,video.videoHeight));
-          input=document.createElement('canvas');input.width=Math.round(video.videoWidth*scale);input.height=Math.round(video.videoHeight*scale);
-          input.getContext('2d')!.drawImage(video,0,0,input.width,input.height);
-          ctx.drawImage(input,0,0,width,height);
-        }else ctx.drawImage(video, 0, 0, width, height);
-        request.gray = grayFromSource(input,width,height,request.mediaTime,slot.grayCanvas ??= document.createElement('canvas'));
-        bitmap = await createImageBitmap(input);
+        ctx.drawImage(video,0,0,w,h);
+        request.gray = grayFromSource(frame,width,height,request.mediaTime,slot.grayCanvas ??= document.createElement('canvas'));
+        bitmap = await createImageBitmap(frame);
         if (disposed || !worker || slot.generation !== request.generation || slot.status !== 'live') return;
         pending = request;
         worker.postMessage({ type: 'frame', bitmap, mediaTime: request.mediaTime,
@@ -469,7 +497,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
       worker.onmessageerror = () => failEngine('The AI worker returned an unreadable message.');
       startupAt = performance.now();
     } catch (error) { failEngine(String(error)); }
-    const interval = window.setInterval(() => void tick(), 12);
+    const interval = window.setInterval(() => void tick(), 40);
     return () => {
       disposed = true;
       clearInterval(interval);
@@ -485,75 +513,73 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
   const rate = samples.reduce((sum, t) => sum + (t.sample?.hz ?? 0), 0);
   return <section className="vg-monitor">
     <header className="vg-monitor-head">
-      <div><h1>Live monitoring</h1><p>Observe four public highway feeds with independent vehicle tracking.</p></div>
+      <h1>Live monitoring</h1>
       <div className="vg-monitor-actions">
+        <label><input type="checkbox" checked={labels} onChange={e=>setLabels(e.target.checked)}/> Labels</label>
+        <label title="Extra detection pass for small vehicles. May lower the sample rate."><input type="checkbox" checked={enhancedDetail} onChange={e=>setEnhancedDetail(e.target.checked)}/> Extra detail</label>
         {running && enabled.some(on => !on) && <button type="button" onClick={startAll}><Play size={15}/> Start all feeds</button>}
         <button type="button" className="vg-monitor-primary" onClick={running ? stopAll : startAll}>
-          {running ? <Pause size={16}/> : <Play size={16}/>} {running ? 'Stop all feeds' : 'Start monitoring'}
+          {running ? <Pause size={15}/> : <Play size={15}/>} {running ? 'Stop all feeds' : 'Start monitoring'}
         </button>
       </div>
     </header>
-    <div className="vg-monitor-summary">
-      <div><span><Video size={15}/> Live feeds</span><strong>{liveCount}<small> / 4</small></strong><small>Advancing decoded video</small></div>
-      <div><span><ScanLine size={15}/> Tracked vehicles</span><strong>{samples.length ? tracked : '—'}</strong><small>{samples.length ? detected + ' detected · ' + samples.length + '/4 analyzed' : 'Waiting for analysis'}</small></div>
-      <div><span><Activity size={15}/> Detection rate</span><strong>{rate ? rate.toFixed(1) : '—'}<small> FPS</small></strong><small>Combined sampled frames / second</small></div>
-      <div><span><Grid2X2 size={15}/> AI engine</span><strong className="vg-monitor-engine">{engine}</strong><small>YOLO11s · local inference</small></div>
-    </div>
     {engineError && <div className="vg-monitor-warning" role="alert">
       <CircleAlert size={17}/><span>{engineError} Video playback remains independent.</span>
       <button type="button" onClick={() => setEngineAttempt(n => n + 1)}><RefreshCw size={15}/> Retry AI</button>
     </div>}
-    <div className="vg-monitor-toolbar">
-      <div><h2>Traffic camera grid</h2><p>Caltrans & Iowa DOT · United States</p></div>
-      <div className="vg-monitor-quality"><span className="vg-monitor-inline-status"><ScanLine size={15}/> Detection overlays enabled</span>
-        <label title="Extra inference on small distant vehicles. May lower inference FPS."><input type="checkbox" checked={enhancedDetail} onChange={e=>setEnhancedDetail(e.target.checked)}/> Enhanced vehicle detail</label></div>
-    </div>
     <div className="vg-monitor-grid">
       {sources.map((source, i) => {
-        const tile = tiles[i], sample = tile.sample;
+        const tile = tiles[i], sample = tile.status === 'live' ? tile.sample : undefined;
         return <article className="vg-monitor-card" key={i}>
           <div className="vg-monitor-card-head">
-            <div><h3>{source.name}</h3><p>{source.location} · {source.provider}{tile.resolution ? " · " + tile.resolution : ""}</p></div>
-            <span className={'vg-monitor-state state-' + tile.status}><i/>{tile.status === 'live' ? 'Live' : tile.status === 'idle' ? 'Stopped' : tile.status === 'offline' ? 'Offline' : tile.status === 'buffering' ? 'Buffering' : 'Connecting'}</span>
+            <span className={'vg-monitor-state state-' + tile.status} role="img" aria-label={tile.status} title={tile.status}><i/></span>
+            <select aria-label={'Camera ' + (i+1) + ' source'} value={source.id} title={source.name + ' · ' + source.location}
+              onChange={e => changeSource(i, e.target.value)}>
+              {availableMonitorSources(sources, i).map(s => <option key={s.id} value={s.id}>{s.name} · {s.location}</option>)}
+            </select>
+            <RoadCalibrationControl key={source.id+':'+slots.current[i].generation} video={()=>slots.current[i].elements?.video??null}
+              value={calibrations[i]} onChange={value=>setSlotCalibration(i,value)} disabled={tile.status!=='live'}/>
+            <button type="button" className="vg-feed-action"
+              aria-label={!enabled[i] ? 'Start feed' : tile.status === 'offline' || tile.aiError ? 'Reconnect' : 'Stop feed'}
+              title={!enabled[i] ? 'Start feed' : tile.status === 'offline' || tile.aiError ? 'Reconnect' : 'Stop feed'}
+              onClick={() => tile.status === 'offline' || !enabled[i] || tile.aiError ? retry(i) : pause(i)}>
+              {!enabled[i] ? <Play size={15}/> : tile.status === 'offline' || tile.aiError ? <RefreshCw size={15}/> : <Pause size={15}/>}
+              <span className="sr-only">{!enabled[i] ? 'Start feed' : tile.status === 'offline' || tile.aiError ? 'Reconnect' : 'Stop feed'}</span>
+            </button>
           </div>
           <FullscreenFeed name={source.name} active={active} onExpanded={expanded => { if (expanded) focusRef.current=i; else if (focusRef.current===i) focusRef.current=null; }}>
             <MonitorFeed source={source} enabled={running && enabled[i]} attempt={attempts[i]}
               active={active} register={elements => { slots.current[i].elements = elements; }}
               onStatus={event => feedStatus(i, event)} onFrame={time => feedFrame(i, time)}/>
             {tile.status !== 'live' && <div className={'vg-monitor-empty' + (tile.status === 'buffering' ? ' vg-monitor-buffering' : '')}>
-              <Video size={26} strokeWidth={1.3}/><strong>{tile.status === 'offline' ? 'Feed unavailable' : tile.status === 'connecting' ? 'Connecting to ' + source.provider : tile.status === 'buffering' ? 'Waiting for video' : 'Camera stopped'}</strong>
-              <span>{tile.message || (tile.status === 'idle' ? 'Select a source or start this feed.' : 'Waiting for an advancing decoded frame.')}</span>
+              {tile.status === 'connecting' || tile.status === 'buffering'
+                ? <span className="vg-feed-spinner" role="status" aria-label="Connecting to camera"/>
+                : <strong>{tile.status === 'offline' ? 'Feed unavailable' : 'Camera stopped'}</strong>}
+              {tile.status === 'offline' && tile.message && <span>{tile.message}</span>}
             </div>}
-            {tile.status === 'live' && <span className="vg-monitor-sample-tag">
-              {tile.aiError ? 'AI unavailable' : !sample ? 'Initializing analysis' : sample.detections === 0 ? 'AI · No vehicles detected' : 'AI · ' + sample.detections + ' detected'}
-            </span>}
           </FullscreenFeed>
-          <div className="vg-monitor-card-metrics">
-            <div><small>Detections</small><strong>{sample?.detections ?? '—'}</strong></div>
-            <div><small>Tracks</small><strong>{sample?.tracks.length ?? '—'}</strong></div>
-            <div><small>AI latency</small><strong>{sample ? Math.round(sample.ms) + ' ms' : '—'}</strong></div>
-            <div><small>Sample rate</small><strong>{sample?.hz ? sample.hz.toFixed(1) + ' FPS' : '—'}</strong></div>
-          </div>
-          {sample && (Object.keys(sample.classes).length > 0 || sample.fastestKmh !== null) && <div className="vg-monitor-classes" aria-label="Detected vehicle types and estimated speed">{Object.entries(sample.classes).map(([name, count]) => <span key={name}>{count} {name}{count !== 1 ? 's' : ''}</span>)}{tile.status === 'live' && sample.fastestKmh !== null && <span className="vg-monitor-speed" title={calibrations[i] ? 'Estimated maximum within measured road area' : 'Approximate maximum from observed vehicle motion, not an enforcement measurement'}>Max ≈{Math.round(sample.fastestKmh)} km/h</span>}</div>}
-          {tile.aiError && <p className="vg-monitor-tile-error" role="status">{tile.aiError}</p>}
           <div className="vg-monitor-card-foot">
-            <div className="vg-monitor-source-control"><select aria-label={'Camera ' + (i+1) + ' source'} value={source.id} onChange={e => changeSource(i, e.target.value)}>
-              {availableMonitorSources(sources, i).map(s => <option key={s.id} value={s.id}>{s.name} · {s.location}</option>)}
-            </select><a href={source.catalog} aria-label={source.provider + ' source catalog'} title={source.provider + ' source catalog'} target="_blank" rel="noreferrer"><ExternalLink size={14}/></a></div>
-            <RoadCalibrationControl key={source.id+':'+slots.current[i].generation} video={()=>slots.current[i].elements?.video??null}
-              value={calibrations[i]} onChange={value=>setSlotCalibration(i,value)} disabled={tile.status!=='live'}/>
-            <button type="button" onClick={() => tile.status === 'offline' || !enabled[i] || tile.aiError ? retry(i) : pause(i)}>
-              {tile.status === 'offline' || !enabled[i] || tile.aiError ? <RefreshCw size={14}/> : <Pause size={14}/>}
-              {!enabled[i] ? 'Start feed' : tile.status === 'offline' || tile.aiError ? 'Reconnect' : 'Stop feed'}
-            </button>
+            <strong>{sample && (sample.tracks.length || !sample.detections) ? sample.tracks.length + (sample.tracks.length === 1 ? ' vehicle' : ' vehicles') : '—'}</strong>
+            <span className="vg-class-line">{sample && Object.entries(sample.classes).map(([name,count]) =>
+              count + ' ' + name + (count === 1 ? '' : name === 'bus' ? 'es' : 's')).join('  ·  ')}</span>
+            {sample?.fastestKmh != null && <span title="Highest visible speed estimate">≈{Math.round(sample.fastestKmh)} km/h</span>}
           </div>
+          {tile.aiError && <p className="vg-monitor-tile-error" role="status">{tile.aiError}</p>}
         </article>;
       })}
     </div>
-    <footer className="vg-monitor-disclaimer">
-      <strong>Source and processing</strong>
-      <p>Streams play directly from Caltrans CWWP2 and Iowa DOT 511. No media is uploaded, recorded, or relayed by VisionGuard. The public feeds may be interrupted or repositioned. Use for traffic information and research; do not use for identifying individuals or enforcement. <a href={CALTRANS_POLICY} target="_blank" rel="noreferrer">Fair-use policy</a> · <a href={CALTRANS_TERMS} target="_blank" rel="noreferrer">Caltrans conditions</a> · <a href={IOWA_CATALOG} target="_blank" rel="noreferrer">Iowa DOT CC BY 4.0 catalog</a> · <a href={IOWA_TERMS} target="_blank" rel="noreferrer">Iowa DOT terms</a>.</p>
-      <p>AI marks detected vehicles directly on the continuous video. Confirmed tracks show an ID; other detections show their class and confidence. Boxes expire if pixel matching loses the vehicle or AI evidence becomes stale. Rates depend on this device, stream quality and model availability. Counts are per sample, not unique vehicle totals. Speed labels (≈ km/h) are rough estimates from actual image motion and typical vehicle widths, not enforcement measurements. Optional road calibration improves the distance scale within its measured area. Recalibrate after changes to the camera view.</p>
-    </footer>
+    <details className="vg-monitor-disclaimer">
+      <summary>Camera details &amp; performance</summary>
+      <div className="vg-monitor-summary">
+        {liveCount}/4 playing · {samples.length}/4 analyzed · {samples.length ? tracked : '—'} visible · {detected} last detections · {rate ? rate.toFixed(1) : '—'} combined FPS · {engine}
+      </div>
+      {sources.map((source,i) => <p key={source.id}>
+        <a href={source.catalog} target="_blank" rel="noreferrer">{source.name} · {source.provider}</a>
+        {tiles[i].resolution && ' · ' + tiles[i].resolution}
+        {tiles[i].sample && ' · ' + Math.round(tiles[i].sample!.ms) + ' ms · ' + tiles[i].sample!.hz.toFixed(1) + ' FPS'}
+      </p>)}
+      <p>Speeds are estimates. Uncalibrated cameras use apparent motion. Public views can move or go offline. For traffic research only.</p>
+      <p><a href={CALTRANS_POLICY} target="_blank" rel="noreferrer">Caltrans policy</a> · <a href={CALTRANS_TERMS} target="_blank" rel="noreferrer">Conditions</a> · <a href={IOWA_CATALOG} target="_blank" rel="noreferrer">Iowa DOT CC BY 4.0</a> · <a href={IOWA_TERMS} target="_blank" rel="noreferrer">Terms</a></p>
+    </details>
   </section>;
 }

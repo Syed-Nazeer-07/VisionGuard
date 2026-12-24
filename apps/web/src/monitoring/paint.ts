@@ -1,12 +1,16 @@
 import type { LiveTrack } from '../pipeline/tracker/liveProjection';
 import { vehicleOverlayLabels } from '../pipeline/rendering/vehicleOverlayLabels';
-import { placeLiveLabel, type OverlayRect } from '../pipeline/rendering/liveLabelPlacement';
+import { placeLiveLabel, type LiveLabelAnchor, type OverlayRect } from '../pipeline/rendering/liveLabelPlacement';
 
 /** Coordinates originate in the exact bounded frame submitted to YOLO. */
 export function paintMonitorTracks(ctx: CanvasRenderingContext2D, tracks: readonly LiveTrack[],
-  width: number, height: number, prefix: string) {
+  width: number, height: number, prefix: string, showLabels = true, anchors?: Map<number, LiveLabelAnchor>) {
   const bounds = { x: 0, y: 0, w: width, h: height };
   const occupied: OverlayRect[] = [];
+  if (anchors?.size) {
+    const ids = new Set(tracks.map(t => t.id));
+    for (const id of anchors.keys()) if (!ids.has(id)) anchors.delete(id);
+  }
   ctx.save();
   ctx.lineWidth = 2;
   ctx.font = '600 11px system-ui,sans-serif';
@@ -17,12 +21,14 @@ export function paintMonitorTracks(ctx: CanvasRenderingContext2D, tracks: readon
     ctx.strokeStyle = t.provisional || t.isPredicted ? '#c0d7cf' : '#50edb1';
     ctx.setLineDash(t.provisional || t.isPredicted ? [4, 3] : []);
     ctx.strokeRect(x, y, t.w, t.h);
+    if (!showLabels || t.isPredicted || t.provisional) continue;
     const labels = [...vehicleOverlayLabels(t, prefix + '-')];
     if (Number.isFinite(t.confidence) && t.confidence >= 0 && t.confidence <= 1) labels[0] += ' ' + Math.round(t.confidence * 100) + '%';
     const placement = placeLiveLabel({ x, y, w: t.w, h: t.h }, bounds,
-      labels.map(l => ctx.measureText(l).width + 10), occupied);
+      labels.map(l => ctx.measureText(l).width + 10), occupied, anchors?.get(t.id));
     if (!placement) continue;
     const { rect, variant } = placement;
+    anchors?.set(t.id, { slot: placement.slot, variant });
     occupied.push(rect);
     ctx.fillStyle = '#10221e';
     ctx.fillRect(rect.x, rect.y, rect.w, rect.h);

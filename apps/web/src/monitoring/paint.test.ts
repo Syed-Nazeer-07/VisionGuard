@@ -14,6 +14,6 @@ describe('camera speed overlay',()=>{
   it('does not show carried speed for prediction-only or tentative boxes',()=>{
     const ctx=canvas();
     paintMonitorTracks(ctx as unknown as CanvasRenderingContext2D,[{...car,isPredicted:true}],640,360,'C1');
-    expect(ctx.fillText.mock.calls[0][0]).not.toContain('km/h');
+    expect(ctx.fillText).not.toHaveBeenCalled();
   });
 });

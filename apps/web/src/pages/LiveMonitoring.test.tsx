@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MonitoringWorkspace } from './LiveMonitoring';
+import { MonitoringWorkspace, visibleSummary } from './LiveMonitoring';
 import type { FeedStatus } from '../monitoring/MonitorFeed';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -57,7 +57,9 @@ describe('live monitoring dashboard', () => {
       expect(host.querySelectorAll('.state-connecting')).toHaveLength(1);
       expect(host.querySelectorAll('.state-live')).toHaveLength(3);
       expect(host.textContent).not.toContain('AI frames');
-      expect(host.textContent).toContain('Detection overlays enabled');
+      expect(host.textContent).not.toContain('Detection overlays enabled');
+      expect(host.querySelectorAll('.vg-monitor-card-head select')).toHaveLength(4);
+      expect(host.querySelectorAll('.vg-monitor-card-foot')).toHaveLength(4);
       click('Stop all feeds');
       expect(mocks.workers[0].terminate).toHaveBeenCalledTimes(1);
       expect(host.querySelectorAll('[data-enabled="true"]')).toHaveLength(0);
@@ -78,4 +80,11 @@ describe('live monitoring dashboard', () => {
       expect(host.textContent).not.toContain('Calibrate speed');
     } finally { act(() => root.unmount()); host.remove(); }
   });
+});
+
+it('counts exactly the visible observations in each class',()=>{
+  const car={id:1,x:100,y:100,w:60,h:45,vx:0,vy:0,motionPxPerSec:null,confidence:.9,className:'car'};
+  const result=visibleSummary([car,{...car,id:2,provisional:true},{...car,id:3,isPredicted:true},{...car,id:4,className:'bus'}]);
+  expect(result.tracks).toHaveLength(2);
+  expect(result.classes).toEqual({car:1,bus:1});
 });

@@ -44,3 +44,9 @@ describe('monitor scheduling and source selection', () => {
     expect(availableMonitorSources(MONITOR_SOURCES, 0).map(s=>s.id)).toContain(MONITOR_SOURCES[0].id);
   });
 });
+
+it('prioritizes a previously stalled camera with a fresh decoded frame',()=>{
+  expect(nextFocusedMonitorSlot(0,[true,true,true,true],null,3,[100,110,15,90])?.index).toBe(2);
+  expect(nextFocusedMonitorSlot(1,[true,true,true,true],null,0,[10,10,10,10])?.index).toBe(1);
+  expect(MONITOR_CATALOG).toHaveLength(6);
+});

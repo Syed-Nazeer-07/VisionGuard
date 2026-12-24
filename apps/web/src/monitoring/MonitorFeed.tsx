@@ -124,9 +124,9 @@ export function MonitorFeed({ source, enabled, active = true, attempt, register,
           // the live edge so an old segment is less likely to disappear.
           liveSyncDurationCount: 2,
           liveMaxLatencyDurationCount: source.provider === 'Iowa DOT' ? 5 : 8,
-          manifestLoadPolicy: { default: { maxTimeToFirstByteMs: 10000, maxLoadTimeMs: 15000,
-            timeoutRetry: { maxNumRetry: 1, retryDelayMs: 2000, maxRetryDelayMs: 2000 },
-            errorRetry: { maxNumRetry: 1, retryDelayMs: 2000, maxRetryDelayMs: 2000 } } },
+          manifestLoadPolicy: { default: { maxTimeToFirstByteMs: 12000, maxLoadTimeMs: 15000,
+            timeoutRetry: { maxNumRetry: 1, retryDelayMs: 500, maxRetryDelayMs: 1000 },
+            errorRetry: { maxNumRetry: 1, retryDelayMs: 500, maxRetryDelayMs: 1000 } } },
         });
         hls.on(Hls.Events.ERROR, (_event, data) => {
           if (token !== connection) return;
@@ -149,7 +149,8 @@ export function MonitorFeed({ source, enabled, active = true, attempt, register,
         fail('HLS is not supported by this browser.');
       }
     }
-    connect();
+    // A discarded StrictMode mount must not open a second manifest request.
+    queueMicrotask(() => { if (!closed) connect(); });
     if (!failed) {
       if ('requestVideoFrameCallback' in v) frameId = v.requestVideoFrameCallback(frame);
       else raf = requestAnimationFrame(fallback);

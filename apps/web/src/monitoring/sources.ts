@@ -13,17 +13,13 @@ const ia = (id: string, name: string, location: string, stream: string): Monitor
   id, name, location, provider: 'Iowa DOT', url: 'https://video.iowadot.gov/hls/' + stream + '/playlist.m3u8', catalog: IOWA_CATALOG
 });
 export const MONITOR_SOURCES: readonly MonitorSource[] = [
+  ia('ia12', 'I-380 at H Avenue', 'Cedar Rapids, IA', 'cedarrapids/crtv12lb'),
   ca('ca11', 'I-5 south of I-8', 'San Diego, CA', 'C008_NB_5_JSO_Rte_8', 11),
-  ca('ca22', 'SR-22 at Fairview', 'Garden Grove, CA', 'EB22GARDENGROVEBLVD'),
-  ca('ca55', 'SR-55 at Del Mar Avenue', 'Costa Mesa, CA', 'SB55DELMAR'),
-  ca('ca5', 'I-5 at Broadway', 'Santa Ana, CA', 'SB5Broadway'),
+  ia('ia19', 'I-35/80 at Hickman Road', 'Des Moines, IA', 'ankeny/dmtv019lb'),
+  ia('ia114', 'I-235 at 5th Avenue', 'Des Moines, IA', 'ankeny/dmtv114lb'),
 ];
 export const MONITOR_CATALOG: readonly MonitorSource[] = [
   ...MONITOR_SOURCES,
-  ca('ca57', 'SR-57 at Ball Road', 'Anaheim, CA', 'NB57Ball'),
-  ia('ia114', 'I-235 at 5th Avenue', 'Des Moines, IA', 'ankeny/dmtv114lb'),
-  ia('ia12', 'I-380 at H Avenue', 'Cedar Rapids, IA', 'cedarrapids/crtv12lb'),
-  ia('ia19', 'I-35/80 at Hickman Road', 'Des Moines, IA', 'ankeny/dmtv019lb'),
   ia('ia120', 'I-80 at 60th Street', 'Des Moines, IA', 'ankeny/dmtv120lb'),
   ia('ia012', 'I-235 west of downtown', 'Des Moines, IA', 'ankeny/dmtv012lb'),
 ];
