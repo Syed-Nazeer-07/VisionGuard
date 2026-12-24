@@ -1,4 +1,4 @@
-import { glow, overlay, sprites } from './highwaySprites';
+import { bike, glow, overlay, sprites } from './highwaySprites';
 
 // Drawing for the landing page's illustrative foggy night highway. Not detector output.
 // World units are roughly metres: x across the road, y up, z ahead of the camera.
@@ -14,11 +14,11 @@ type Vehicle = { kind: Kind; lane: number; z: number; paint: string; id: number;
 export type Scene = { vehicles: Vehicle[]; travel: number; nextId: number };
 
 const PAINT = ['#d8463b', '#2f6fd0', '#f4f5f6', '#3a4250', '#c3c9d1', '#23856d'];
-const TRAFFIC: [Kind, number, number][] = [ // kind, lane, depth
-  ['car',0,26], ['bus',0,68], ['motorcycle',0,112], ['car',0,150],
-  ['truck',1,46], ['car',1,96], ['car',1,135],
-  ['car',2,17], ['motorcycle',2,42], ['truck',2,78], ['car',2,128],
-  ['bus',3,34], ['car',3,64], ['car',3,104], ['motorcycle',3,146]
+const TRAFFIC: [Kind, number, number][] = [ // kind, lane, depth; trucks and buses keep to the outer lanes
+  ['bus',0,44], ['car',0,100], ['truck',0,132],
+  ['car',1,24], ['motorcycle',1,62], ['car',1,96], ['car',1,138],
+  ['motorcycle',2,19], ['car',2,48], ['car',2,82], ['motorcycle',2,128],
+  ['truck',3,34], ['car',3,74], ['bus',3,108], ['car',3,150]
 ];
 // Small deterministic spread so scenery is not evenly spaced.
 const noise = (n: number) => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
@@ -50,7 +50,7 @@ type P3 = [number, number, number];
 type P2 = [number, number];
 
 export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene, width: number, height: number, filter: Kind | 'all') {
-  const focal = Math.max(width * .66, height * .9), horizon = height * .3;
+  const focal = Math.max(width * .66, height * .9), horizon = height * .54;
   const point = ([x, y, z]: P3): P2 => [width / 2 + focal * x / z, horizon + focal * (CAMERA - y) / z];
 
   const fill = (points: P2[], color: string | CanvasGradient) => {
@@ -77,7 +77,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene, width: nu
   const ground = (x1: number, x2: number, z1: number, z2: number, color: string) =>
     face([[x1, 0, z1], [x2, 0, z1], [x2, 0, z2], [x1, 0, z2]], color);
 
-  const bg = ctx.createLinearGradient(0, 0, 0, height); bg.addColorStop(0, '#0b0e12'); bg.addColorStop(.3, '#4a525c'); bg.addColorStop(.36, '#353c45'); bg.addColorStop(1, '#080a0d'); ctx.fillStyle = bg; ctx.fillRect(0, 0, width, height);
+  const bg = ctx.createLinearGradient(0, 0, 0, height); bg.addColorStop(0, '#0b0e12'); bg.addColorStop(.54, '#4a525c'); bg.addColorStop(.6, '#353c45'); bg.addColorStop(1, '#080a0d'); ctx.fillStyle = bg; ctx.fillRect(0, 0, width, height);
   
   ground(-9, 9, CLIP, 600, 'rgba(6,8,11,.62)');
   for (const x of [-9, -.6, .6, 9]) ground(x - .045, x + .045, CLIP, 600, '#8a8a8a');
@@ -194,45 +194,10 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene, width: nu
       if (oncoming) { trailer(z + 3.1); cab(z); lamps(2.5, 1.05); }
       else { cab(z + 9.3); rearTyres(2.6); trailer(z); lamps(2.6, 1.35); }
     } else if (z >= CLIP) {
-      const [ox, oy] = point([x, 0, z + .4]), u = focal / z;
-      ctx.save(); ctx.translate(ox, oy); ctx.scale(u, -u); // metres, y up
-      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-      const rim = 'rgba(175,198,228,.7)';
-      const form = (d: (number | number[])[][], color: string, edge = true) => {
-        ctx.beginPath();
-        d.forEach((p: any, i) => i === 0 ? ctx.moveTo(p[0], p[1]) : p.length === 4 ? ctx.quadraticCurveTo(p[0], p[1], p[2], p[3]) : ctx.lineTo(p[0], p[1]));
-        ctx.closePath(); ctx.fillStyle = color; ctx.fill();
-        if (edge) { ctx.strokeStyle = rim; ctx.lineWidth = .018; ctx.stroke(); }
-      };
-      const limb = (points: number[][], width: number, color: string) => {
-        ctx.beginPath(); points.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py));
-        ctx.strokeStyle = rim; ctx.lineWidth = width + .03; ctx.stroke();
-        ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
-      };
-      const oval = (px: number, py: number, rx: number, ry: number, color: string) => { ctx.beginPath(); ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = rim; ctx.lineWidth = .018; ctx.stroke(); };
-      // tyre, swingarm, exhausts
-      form([[-.1, .03], [-.13, .06, -.13, .34], [-.11, .64, 0, .66], [.11, .64, .13, .34], [.13, .06, .1, .03]], '#050607');
-      limb([[-.17, .34], [-.15, .7]], .045, '#3a424d'); limb([[.17, .34], [.15, .7]], .045, '#3a424d');
-      oval(.27, .36, .075, .095, '#566070'); oval(.27, .36, .042, .055, '#0a0b0d');
-      // rider legs and boots on the pegs
-      limb([[-.15, 1.0], [-.34, .78], [-.3, .42]], .15, '#141920'); limb([[.15, 1.0], [.34, .78], [.3, .42]], .15, '#141920');
-      limb([[-.3, .4], [-.34, .34]], .13, '#090b0e'); limb([[.3, .4], [.34, .34]], .13, '#090b0e');
-      // tail unit and seat
-      form([[-.19, .98], [-.2, .78, -.09, .66], [.09, .66], [.2, .78, .19, .98], [.1, 1.08, 0, 1.08], [-.1, 1.08, -.19, .98]], '#1c232d');
-      form([[-.11, .72], [.11, .72], [.08, .62], [-.08, .62]], '#aeb6c2', false);
-      // arms to the bars, mirrors
-      limb([[-.24, 1.52], [-.42, 1.27], [-.36, 1.08]], .11, '#1a212b'); limb([[.24, 1.52], [.42, 1.27], [.36, 1.08]], .11, '#1a212b');
-      limb([[-.46, 1.08], [-.3, 1.08]], .045, '#3a424d'); limb([[.3, 1.08], [.46, 1.08]], .045, '#3a424d');
-      oval(-.49, 1.2, .07, .045, '#2b333f'); oval(.49, 1.2, .07, .045, '#2b333f');
-      // jacket
-      form([[-.17, 1.0], [-.2, 1.2, -.3, 1.45], [-.3, 1.62, -.12, 1.66], [0, 1.69, .12, 1.66], [.3, 1.62, .3, 1.45], [.2, 1.2, .17, 1.0], [0, .96, -.17, 1.0]], '#202834');
-      limb([[0, 1.05], [0, 1.6]], .012, '#2f3947');
-      // helmet with a highlight
-      oval(0, 1.84, .17, .18, '#2a333f');
-      form([[-.14, 1.8], [0, 1.74, .14, 1.8], [.12, 1.73], [0, 1.69, -.12, 1.73]], '#07090c', false);
-      ctx.beginPath(); ctx.arc(-.03, 1.86, .11, 1.7, 2.9); ctx.strokeStyle = 'rgba(225,236,250,.75)'; ctx.lineWidth = .028; ctx.stroke();
-      ctx.restore();
-      lamps(.1, .93);
+      // The sprite is 400 x 560 at 240 px to the metre, wheels touching the road at y = 538.
+      const [px, py] = point([x, 0, z + .4]), k = focal / z / 240;
+      ctx.drawImage(bike(oncoming), px - 200 * k, py - 538 * k, 400 * k, 560 * k);
+      lamps(.1, oncoming ? .8 : .74);
     }
 
     // Detection box: locks on when near enough, releases just before passing us.

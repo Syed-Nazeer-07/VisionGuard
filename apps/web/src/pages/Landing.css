@@ -201,3 +201,27 @@
   .vgn-scan { display: none; }
 }
 
+
+/* The road is the hero: copy sits in the sky above the horizon. */
+.vgn-hero { position: relative; display: flex; flex-direction: column; min-height: max(660px, calc(100svh - var(--vgn-header-height))); padding-top: 0; color: #f4f6f8; overflow: hidden; background: #0b0e12; }
+.vgn-hero-demo { position: absolute; inset: 0; margin: 0; }
+.vgn-hero .vgn-highway { height: 100%; }
+.vgn-hero-demo::before { content: ''; position: absolute; inset: 0 0 40%; background: linear-gradient(rgb(5 7 10 / 70%), transparent); pointer-events: none; }
+.vgn-hero-content { position: relative; z-index: 1; margin-inline: auto; padding-top: clamp(28px,6vh,72px); text-align: center; pointer-events: none; }
+.vgn-hero h1 { font-size: clamp(3rem, min(8.4vw, 13vh), 7.5rem); line-height: .95; }
+.vgn-hero h1 > span { display: inline-block; vertical-align: top; }
+.vgn-hero .vgn-locked::after { --c: #f4f6f8; }
+.vgn-hero .vgn-hero-row { flex-direction: column; gap: 22px; margin-top: 16px; }
+.vgn-hero .vgn-hero-row p { max-width: 54ch; color: #c9d1dc; font-size: clamp(1rem,1.35vw,1.2rem); text-shadow: 0 1px 12px rgb(0 0 0 / 80%); }
+.vgn-hero .vgn-hero-actions { justify-content: center; pointer-events: auto; }
+.vgn-hero .vgn-button-accent { background: #f4f6f8; color: #0a0c10; }
+.vgn-hero .vgn-button-line { border-color: rgb(244 246 248 / 60%); color: #f4f6f8; background: rgb(10 12 16 / 45%); }
+.vgn-hero-demo figcaption { position: absolute; z-index: 1; inset: auto 0 20px; margin-inline: auto; justify-content: center; flex-direction: column; gap: 10px; padding: 0; color: #aab4c2; }
+.vgn-hero-demo figcaption > div { justify-content: center; padding: 6px; border: 1px solid rgb(255 255 255 / 14%); border-radius: 999px; background: rgb(9 11 15 / 86%); }
+.vgn-hero-demo button { border-color: transparent; color: #e6ebf2; }
+.vgn-hero-demo button[aria-pressed="true"] { background: #f4f6f8; border-color: #f4f6f8; color: #0a0c10; }
+@media (max-width: 670px) {
+  .vgn-hero-demo figcaption > div { border-radius: 22px; }
+  .vgn-hero-demo figcaption > div { gap: 2px; padding: 4px; }
+  .vgn-hero-demo button { padding-inline: 9px; font-size: 12px; }
+}
