@@ -34,8 +34,8 @@
 @media (hover:hover) { .vg-monitor-player:not(:hover,:focus-within) .vg-monitor-fullscreen {opacity:0} }
 .vg-monitor-player:fullscreen,.vg-monitor-player.vg-monitor-expanded { width:100%;height:100%;aspect-ratio:auto;background:#07090b; }
 .vg-monitor-player.vg-monitor-expanded { position:fixed;inset:0;z-index:1000; }
-.vg-monitor-card-foot { font-size:12px;min-height:37px;padding:6px 14px;white-space:nowrap;font-variant-numeric:tabular-nums; }
-.vg-class-line { flex:1;min-width:0;color:var(--vg-subtext);overflow-x:auto;scrollbar-width:thin; }
+.vg-monitor-card-foot { font-size:12px;min-height:38px;padding:3px 14px;white-space:nowrap;font-variant-numeric:tabular-nums; }
+.vg-class-line { flex:1;min-width:0;color:var(--vg-subtext);overflow-x:auto;scrollbar-width:none; }
 .vg-monitor-warning,.vg-monitor-tile-error { background:var(--vg-warning-bg);color:var(--vg-warning);font-size:13px;padding:12px;border-radius:8px;margin-bottom:12px;overflow-wrap:anywhere; }
 .vg-monitor-disclaimer { margin-top:16px;color:var(--vg-subtext);font-size:12px;line-height:1.8; }
 .vg-monitor-disclaimer summary { cursor:pointer;font-weight:600; }

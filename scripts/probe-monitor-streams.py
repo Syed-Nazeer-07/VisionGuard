@@ -13,10 +13,10 @@ from pathlib import Path
 from urllib.parse import urljoin
 
 SOURCES = {
-    "CA-11": "https://wzmedia.dot.ca.gov/D11/C008_NB_5_JSO_Rte_8.stream/playlist.m3u8",
-    "IA-12": "https://video.iowadot.gov/hls/cedarrapids/crtv12lb/playlist.m3u8",
-    "IA-19": "https://video.iowadot.gov/hls/ankeny/dmtv019lb/playlist.m3u8",
-    "IA-114": "https://video.iowadot.gov/hls/ankeny/dmtv114lb/playlist.m3u8",
+    "wltv203c": "https://video.iowadot.gov/hls/waterloo/wltv203clb/playlist.m3u8",
+    "sctv20": "https://video.iowadot.gov/hls/siouxcity/sctv20lb/playlist.m3u8",
+    "wltv205c": "https://video.iowadot.gov/hls/waterloo/wltv205clb/playlist.m3u8",
+    "sctv21": "https://video.iowadot.gov/hls/siouxcity/sctv21lb/playlist.m3u8",
 }
 
 

@@ -22,7 +22,11 @@ export function LiveTelemetry({
     classes = {};
     for (const name of frameClasses) classes[name] = (classes[name] ?? 0) + 1;
   }
-  const entries = Object.entries(classes).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  // Keep the same row under the user's eye through brief detection gaps.
+  const primary = ['car', 'truck', 'bus', 'motorcycle'];
+  const extra = Object.keys(classes).filter(label => !primary.includes(label)).sort();
+  const entries = [...primary, ...extra].map(label => [label, classes[label] ?? 0] as const);
+  const sampled = !!frameClasses || detections !== null || tracks > 0;
   const total = entries.reduce((sum, [, count]) => sum + Math.max(0, count), 0);
   return (
     <aside className="vg-live-telemetry vg-panel" id="vg-analysis-telemetry" aria-labelledby="vg-telemetry-title">
@@ -33,8 +37,15 @@ export function LiveTelemetry({
       </dl>
       <section className="vg-live-classes" aria-label="Visible vehicle classes">
         <h3>Vehicle classes</h3>
-        {entries.length === 0 ? <p>—</p> :
-          <ul>{entries.map(([label, count]) => <li key={label} className="vg-class-observation"><span>{label}</span><strong>{count}</strong><div className="vg-class-meter" aria-hidden="true"><span style={{width: (total > 0 ? Math.max(0, Math.min(100, count / total * 100)) : 0) + '%'}}/></div></li>)}</ul>}
+        <ul>{entries.map(([label, count]) => (
+          <li key={label} className="vg-class-observation">
+            <span>{label}</span>
+            <div className="vg-class-meter" aria-hidden="true">
+              <span style={{width: (total > 0 ? count / total * 100 : 0) + '%'}}/>
+            </div>
+            <strong>{sampled ? count : '—'}</strong>
+          </li>
+        ))}</ul>
       </section>
       {!frameClasses && <div className="vg-live-speed">
         <span>Top speed</span>

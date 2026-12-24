@@ -120,10 +120,10 @@ export function MonitorFeed({ source, enabled, active = true, attempt, register,
         hls = new Hls({
           lowLatencyMode: false, startFragPrefetch: true, maxBufferLength: 10, maxMaxBufferLength: 18, backBufferLength: 3,
           capLevelToPlayerSize: false,
-          // Iowa's 7-fragment window is shorter than Caltrans. Start closer to
-          // the live edge so an old segment is less likely to disappear.
-          liveSyncDurationCount: 2,
-          liveMaxLatencyDurationCount: source.provider === 'Iowa DOT' ? 5 : 8,
+          // Leave an extra fragment of headroom on HD street feeds to
+          // absorb decode and download jitter on the four-camera grid.
+          liveSyncDurationCount: source.hd ? 3 : 2,
+          liveMaxLatencyDurationCount: 5,
           manifestLoadPolicy: { default: { maxTimeToFirstByteMs: 12000, maxLoadTimeMs: 15000,
             timeoutRetry: { maxNumRetry: 1, retryDelayMs: 500, maxRetryDelayMs: 1000 },
             errorRetry: { maxNumRetry: 1, retryDelayMs: 500, maxRetryDelayMs: 1000 } } },

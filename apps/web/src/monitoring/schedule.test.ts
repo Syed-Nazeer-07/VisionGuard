@@ -34,9 +34,10 @@ describe('monitor scheduling and source selection', () => {
     expect(MONITOR_SOURCES).toHaveLength(4);
     expect(new Set(MONITOR_SOURCES.map(s => s.url)).size).toBe(4);
     for (const s of MONITOR_CATALOG) {
-      expect(['https://wzmedia.dot.ca.gov', 'https://video.iowadot.gov']).toContain(new URL(s.url).origin);
+      expect(new URL(s.url).origin).toBe('https://video.iowadot.gov');
+      expect(s.name).not.toMatch(/^I-\d/);
       expect(s.url).toMatch(/playlist\.m3u8$/);
-      expect(['https://cwwp2.dot.ca.gov','https://www.arcgis.com']).toContain(new URL(s.catalog).origin);
+      expect(new URL(s.catalog).origin).toBe('https://www.arcgis.com');
     }
   });
   it('never offers another active camera as a replacement', () => {

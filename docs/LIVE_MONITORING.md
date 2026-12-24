@@ -11,20 +11,20 @@ Open **Live monitoring** in the signed-in workspace (/app/monitor). Four muted H
 
 ## Sources and permission
 
-Caltrans' [CWWP2 camera documentation](https://cwwp2.dot.ca.gov/closed-circuit-television-cameras.html) provides free, HTTPS, application-integratable camera data, subject to conditions against degrading availability. Its [CWWP2 overview](https://dot.ca.gov/programs/traffic-operations/traveler-information/cwwp) encourages third-party distribution of traveler information. The [February 2026 Traffic Operations Manual, Chapter 110, section 3](https://dot.ca.gov/-/media/dot-media/programs/traffic-operations/documents/trafficops/202602-tom-ch-110-transportation-mgmt-centers-a11y.pdf) describes third-party application and research use without an MOU. [General conditions](https://dot.ca.gov/conditions-of-use) note exceptions for third-party copyrighted material.
-
 The [Iowa DOT 511 data feeds](https://iowadot.gov/travel-tools/iowa-511/511-data-feeds) explicitly publish camera video and images, including credential-free GIS feature services. Its [May 2026 video-system advisory](https://iowadot.gov/news/2026-05-28/media-advisory-iowa-dot-updates-traffic-camera-video-system-data-feed-usersdevelopers) expressly directs integrators to obtain current video URLs from its official dataset. The [traffic camera dataset](https://www.arcgis.com/home/item.html?id=c4063f200a7b4da5826e2ac86c677cf5) is labeled CC BY 4.0 and links to the [GIS terms](https://iowadot.gov/policies-statements/terms-use). The app credits Iowa DOT, links the catalog and terms, and uses agency-owned IADOT records. The software only requests the agency-published video URL for in-browser traffic viewing and analysis; it does not copy, redistribute, relay, or store footage. The dataset license is not a guarantee of ownership of every linked image, availability, or unrestricted video rights.
 
 ## Current camera selection
 
 | Default | Provider | Observed frame |
 | --- | --- | --- |
-| I-380 at H Avenue, Cedar Rapids | Iowa DOT | 480×270 |
-| I-5 south of I-8, San Diego | Caltrans D11 | 640×480 |
-| I-35/80 at Hickman Road, Des Moines | Iowa DOT | 480×270 |
-| I-235 at 5th Avenue, Des Moines | Iowa DOT | 480×270 |
+| W Mullan Ave at Commercial St, Waterloo | Iowa DOT | 1920×1080 |
+| Gordon Dr at Virginia St, Sioux City | Iowa DOT | 480×270 |
+| W Mullan Ave at Franklin St, Waterloo | Iowa DOT | 1920×1080 |
+| S Lewis Blvd at Singing Hills Blvd, Sioux City | Iowa DOT | 480×270 |
 
-I-80 at 60th Street and I-235 west of downtown are the two reserve views. All six cameras appeared in the agency catalogs. The grid favors manageable traffic and useful daytime road views. The earlier Iowa short-playlist buffering risk still applies. Camera directions and weather can change. Three defaults share a provider, so a provider-wide failure can affect multiple cameras. See [tracking checks](TRACKING_CHECKS.md) for startup and CPU measurements.
+The two reserve views are E Mullan Ave at Almond St in Waterloo and Gordon Dr at Court St in Sioux City. All six are 16:9 street views from Iowa DOT. Selection favors traffic lights, readable approaches and moderate traffic in the reviewed daytime frames. Traffic, weather, lighting and camera aim can change. A provider outage can affect all six. The two HD defaults cost more bandwidth and decoding work than the SD feeds. Model input remains bounded.
+
+The street grid discards train detections before tracking. A train score alone cannot establish a truck. Single-source analysis retains mixed vehicle classes, including trains. Optional grid labels show vehicle class and an estimated speed when available. Camera and track IDs remain internal.
 
 For a small manual health check, use `python3 scripts/probe-monitor-streams.py` (curl and FFmpeg). Do not automate bulk polling. The conditions require attribution, respect for third-party rights, and availability protection; use for traffic information and research rather than identifying individuals or enforcement. Contact agencies before scaling or broader redistribution.
 
@@ -34,7 +34,7 @@ One existing YOLO11s model and worker, independent tracker state, bounded 640-pi
 
 ## Playback, vehicle detail and calibrated speed
 
-- Cameras attach concurrently, start near the live edge, and prefetch their initial fragment. Model initialization starts on the first decoded camera frame or after one second, whichever comes first. The players connect concurrently without waiting for the model. Exact connection times still depend on the four providers and browser networking.
+- Cameras attach concurrently, start near the live edge, and prefetch their initial fragment. Model initialization starts on the first decoded camera frame or after one second, whichever comes first. The players connect concurrently without waiting for the model. Exact connection times still depend on the camera server and browser networking.
 - Fullscreen expands the original player, preserving its video, overlay and HLS connection. When eligible, extra inference turns alternate between the expanded camera and a round robin of all other cameras; the other feeds continue playing and being analyzed. In-app navigation retains the monitor session until sign-out, account change, or explicit stop.
 - Balanced mode uses one inference in flight and automatically budgets an extra detail pass on the same frame every 2nd, 3rd or 5th sample for fast, moderate or slower WebGPU providers (based on smoothed single-pass time). CPU and very slow GPUs stay single-pass unless explicitly enabled. **Enhanced vehicle detail** permits the extra pass on every eligible image and can reduce AI FPS. The base full-frame detection is retained, crop-boundary fragments rejected, and overlaps fused. Video frame rate and AI sampling rate are separate.
 - Both Live Monitoring and Live Analysis offer optional road calibration through a discreet ruler icon in the existing player controls. Calibration uses a temporary local video snapshot. Mark the four ordered corners of a known planar road rectangle and provide measured physical dimensions. Robust ground-plane velocity uses only actual observations inside the polygon. A camera replacement, discontinuity or abrupt scene cut invalidates calibration. Gradual camera movement is not reliably detected; clear/recalibrate manually. Uncalibrated monitoring and Live Analysis automatically display rough image-motion estimates (≈ km/h) after a sufficient observed trajectory. The shortest label keeps the speed reading when space is limited. The optional calibrated path remains restricted to the measured road polygon. The calibration is session-only, not enforcement-grade.

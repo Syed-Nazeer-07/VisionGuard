@@ -80,6 +80,7 @@ export function decodeTrafficVehicles(
   data: Float32Array,
   transform: ReturnType<typeof trafficLetterbox>,
   associationCandidates = false,
+  scene: 'mixed' | 'street' = 'mixed',
 ): BoundingBox[] {
   if (data.length !== YOLO_OUTPUT_SHAPE[1] * ANCHORS) {
     throw new Error('Expected YOLO11 COCO output [1,84,8400].');
@@ -99,7 +100,9 @@ export function decodeTrafficVehicles(
         bestClass = c;
       }
     }
-    if (bestClass < 0) continue;
+    // The road grid has no rail approaches. Reject train anchors before
+    // suppression and tracking, without inventing a truck from a weak score.
+    if (bestClass < 0 || (scene === 'street' && bestClass === 6)) continue;
     const required = associationCandidates && !isTwoWheeler(bestClass) ? .20 : vehicleConfidenceThreshold(bestClass);
     if (best < required) continue;
     // Verify the overall winning class only for viable vehicle candidates.

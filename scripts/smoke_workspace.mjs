@@ -113,7 +113,16 @@ try {
   checked.push('Admin retention saves one active key and records an audit entry through the test API.');
 
   await open('/app/analyze','Live analysis');
-  await page.getByText('Analysis settings', {exact:true}).click();
+  const analysisSettings = page.getByText('Analysis settings', {exact:true});
+  const playerRect = () => page.locator('.vg-player-frame').boundingBox();
+  const beforeSettings = await playerRect();
+  await analysisSettings.click();
+  assert.deepEqual(await playerRect(), beforeSettings);
+  const displayMenu = await page.locator('.vg-analysis-display').boundingBox();
+  assert.ok(displayMenu && displayMenu.x >= 0 && displayMenu.x + displayMenu.width <= page.viewportSize().width);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.vg-analysis-advanced').evaluate(element => element.open), false);
+  await analysisSettings.click();
   const boxes = page.getByRole('checkbox',{name:'Boxes',exact:true});
   const labels = page.getByRole('checkbox',{name:'Labels',exact:true});
   await boxes.uncheck();
@@ -126,7 +135,9 @@ try {
   await telemetry.check();
   await page.getByRole('heading',{name:'Live observations'}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Focus view',exact:true}).count(),0);
-  checked.push('Display controls work without a separate Focus view button.');
+  await page.getByRole('heading',{name:'Live analysis',exact:true}).click();
+  assert.equal(await page.locator('.vg-analysis-advanced').evaluate(element => element.open), false);
+  checked.push('Display preferences open without shifting the player and dismiss on Escape or outside click.');
 
   const openSources = () => page.getByRole('button',{name:/^(choose|change) source$/i}).click();
   await openSources();

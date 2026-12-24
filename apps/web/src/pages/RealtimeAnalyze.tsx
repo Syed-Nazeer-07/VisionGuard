@@ -1786,12 +1786,64 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
     if (paused && ownerId) void activityLedger.flush(ownerId).catch(console.warn);
   }
 
+  const settingsRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const dismiss = (event: Event) => {
+      const panel = settingsRef.current;
+      if (panel?.open && event.target instanceof Node && !panel.contains(event.target)) panel.open = false;
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+    };
+  }, []);
+
   return (
     <div className="vg-page vg-analyze-page">
       <header className="vg-page-header vg-analysis-header">
         <div className="vg-analysis-heading">
           <h1>Live analysis</h1>
         </div>
+        <details className="vg-analysis-advanced" ref={settingsRef}
+          onKeyDown={event => {
+            if (event.key === 'Escape' && event.currentTarget.open) {
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector('summary')?.focus();
+            }
+          }}>
+          <summary aria-label="Analysis settings" title="Analysis settings"><SlidersHorizontal size={16} aria-hidden="true"/> Analysis settings <ChevronDown size={14} aria-hidden="true"/></summary>
+          <fieldset className="vg-analysis-display">
+            <legend className="sr-only">Display preferences</legend>
+            <label title="Additional model pass over small vehicle clusters, using the same decoded frame. Can reduce inference FPS."><input type="checkbox" checked={enhancedDetail} onChange={e=>setEnhancedDetail(e.target.checked)}/> Extra detail</label>
+            <label><input type="checkbox" checked={showBoxes} onChange={event => {
+              if (qualityEnabledRef.current) {
+                // A visibility change splits the evaluated segment. Never let a
+                // deliberately hidden overlay masquerade as a detector failure.
+                qualityFramesRef.current = [];
+                qualityInferencesRef.current = [];
+              }
+              setShowBoxes(event.target.checked);
+            }}/> Boxes</label>
+            <label><input type="checkbox" checked={showLabels} disabled={!showBoxes} onChange={event => setShowLabels(event.target.checked)}/> Labels</label>
+            {showLabels && <label><input type="checkbox" checked={showIds} disabled={!showBoxes} onChange={event => setShowIds(event.target.checked)}/> Track IDs</label>}
+            <label><input type="checkbox" checked={showTelemetry} onChange={event => setShowTelemetry(event.target.checked)}/> Telemetry</label>
+            {showBoxes && <small>Dashed boxes indicate predicted positions.</small>}
+            {qualityEnabled && <small>{showBoxes ? 'QA trace: keep boxes enabled for a continuous sample.' : 'QA trace paused: enable boxes to start a new sample.'}</small>}
+            {qualityEnabled && !!currentFileRef.current && !!qualityFramesRef.current.length &&
+              <button type="button" onClick={downloadQualityTrace} className="vg-secondary">
+                Download QA trace ({qualityFramesRef.current.length})
+              </button>}
+            {tabCaptureActive && <label>
+              <input type="checkbox" checked={keepTabConnected} onChange={event => {
+                const enabled = event.target.checked;
+                setKeepTabConnected(enabled);
+                if (ownerId) localStorage.setItem('visionguard:keep-tab-on-navigation:' + ownerId, enabled ? 'yes' : 'no');
+              }}/> Keep tab sharing on other workspace pages
+            </label>}
+          </fieldset>
+        </details>
       </header>
 
       <input ref={inputRef} type="file" accept="video/*,.mp4,.webm,.mov,.mkv" className="hidden"
@@ -1971,53 +2023,19 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         provider={provider} fallbackReason={fallbackReason} latency={inferenceMs} {...performanceStats}/>}
       </div>
 
-      <details className="vg-analysis-advanced vg-panel">
-        <summary><SlidersHorizontal size={17}/> Analysis settings <ChevronDown size={16}/></summary>
-        <fieldset className="vg-analysis-display">
-        <legend className="sr-only">Display preferences</legend>
-        <label title="Additional model pass over small vehicle clusters, using the same decoded frame. Can reduce inference FPS."><input type="checkbox" checked={enhancedDetail} onChange={e=>setEnhancedDetail(e.target.checked)}/> Extra detail</label>
-        <label><input type="checkbox" checked={showBoxes} onChange={event => {
-          if (qualityEnabledRef.current) {
-            // A visibility change splits the evaluated segment. Never let a
-            // deliberately hidden overlay masquerade as a detector failure.
-            qualityFramesRef.current = [];
-            qualityInferencesRef.current = [];
-          }
-          setShowBoxes(event.target.checked);
-        }}/> Boxes</label>
-        <label><input type="checkbox" checked={showLabels} disabled={!showBoxes} onChange={event => setShowLabels(event.target.checked)}/> Labels</label>
-        {showLabels && <label><input type="checkbox" checked={showIds} disabled={!showBoxes} onChange={event => setShowIds(event.target.checked)}/> Track IDs</label>}
-        <label><input type="checkbox" checked={showTelemetry} onChange={event => setShowTelemetry(event.target.checked)}/> Telemetry</label>
-        {showBoxes && <small>Dashed boxes indicate predicted positions.</small>}
-        {qualityEnabled && <small>{showBoxes ? 'QA trace: keep boxes enabled for a continuous sample.' : 'QA trace paused: enable boxes to start a new sample.'}</small>}
-        {qualityEnabled && !!currentFileRef.current && !!qualityFramesRef.current.length &&
-          <button type="button" onClick={downloadQualityTrace} className="vg-secondary">
-            Download QA trace ({qualityFramesRef.current.length})
-          </button>}
-        {tabCaptureActive && <label>
-          <input type="checkbox" checked={keepTabConnected} onChange={event => {
-            const enabled = event.target.checked;
-            setKeepTabConnected(enabled);
-            if (ownerId) localStorage.setItem('visionguard:keep-tab-on-navigation:' + ownerId, enabled ? 'yes' : 'no');
-          }}/> Keep tab sharing on other workspace pages
-        </label>}
-        </fieldset>
-      </details>
-
       <details id="vg-analysis-details" className="vg-analysis-details vg-storage-disclosure">
         <summary className="vg-storage-summary">
           <span className="vg-storage-summary-lead">
             <span className="vg-storage-summary-icon"><HardDrive size={18} aria-hidden="true"/></span>
             <span className="vg-storage-summary-copy">
               <strong>Storage &amp; privacy</strong>
-              <span>Original footage, retention and backups</span>
             </span>
           </span>
           <span className="vg-storage-summary-meta">
             {!webcamActive && !tabCaptureActive && !cloudPlaybackActive && !sampleActive &&
               <span className="vg-storage-mini-status">{saveVideo ? 'Local retention on' : 'Local retention off'}</span>}
             {cloudError && <span className="vg-storage-mini-status vg-storage-mini-error" role="alert">Cloud upload issue</span>}
-            <span className="vg-storage-manage">Manage <ChevronDown size={16} aria-hidden="true"/></span>
+            <span className="vg-storage-manage"><ChevronDown size={16} aria-hidden="true"/></span>
           </span>
         </summary>
         <div className="vg-storage-content">

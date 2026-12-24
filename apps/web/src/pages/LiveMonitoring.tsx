@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CircleAlert, Play, Pause, RefreshCw } from 'lucide-react';
-import { MONITOR_SOURCES, availableMonitorSources, CALTRANS_POLICY, CALTRANS_TERMS, IOWA_CATALOG, IOWA_TERMS } from '../monitoring/sources';
+import { MONITOR_SOURCES, availableMonitorSources, IOWA_CATALOG, IOWA_TERMS } from '../monitoring/sources';
 import { RoadCalibrationControl } from '../components/analysis/RoadCalibrationControl';
 import type { RoadCalibration } from '../pipeline/tracker/roadCalibration';
 import { CameraSpeedEstimator, visibleSummary } from '../monitoring/speed';
@@ -256,7 +256,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     ctx.clearRect(0, 0, width, height);
     const slot = slots.current[i];
     const visible = boxes.filter(t => !t.provisional);
-    paintMonitorTracks(ctx, slot.smoother.update(visible, time), width, height, 'C' + (i + 1), labelsRef.current, slot.anchors);
+    paintMonitorTracks(ctx, slot.smoother.update(visible, time), width, height, labelsRef.current, slot.anchors);
     if (slot.sample && performance.now() - (slot.lastStatsAt ?? -Infinity) >= 250) {
       slot.lastStatsAt = performance.now();
       slot.sample = {...slot.sample, ...visibleSummary(visible)};
@@ -594,7 +594,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
         {tiles[i].sample && ' · ' + Math.round(tiles[i].sample!.ms) + ' ms · ' + tiles[i].sample!.hz.toFixed(1) + ' FPS'}
       </p>)}
       <p>Speeds are estimates. Uncalibrated cameras use apparent motion. Public views can move or go offline. For traffic research only.</p>
-      <p><a href={CALTRANS_POLICY} target="_blank" rel="noreferrer">Caltrans policy</a> · <a href={CALTRANS_TERMS} target="_blank" rel="noreferrer">Conditions</a> · <a href={IOWA_CATALOG} target="_blank" rel="noreferrer">Iowa DOT CC BY 4.0</a> · <a href={IOWA_TERMS} target="_blank" rel="noreferrer">Terms</a></p>
+      <p><a href={IOWA_CATALOG} target="_blank" rel="noreferrer">Iowa DOT CC BY 4.0</a> · <a href={IOWA_TERMS} target="_blank" rel="noreferrer">Terms</a></p>
     </details>
   </section>;
 }

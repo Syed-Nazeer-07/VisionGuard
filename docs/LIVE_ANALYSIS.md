@@ -9,7 +9,7 @@ service or automatic source recording. Public cameras are in [Live monitoring](L
 
 The video uses its original aspect ratio. Fullscreen **Fill** enlarges both the video and the tracking canvas around the same center. **Fit** restores the full frame. Calibration always uses the original image. The player supports Space or K to toggle playback, M to mute, F for fullscreen and the arrow keys for seeking.
 
-Boxes appear without labels by default. Hover over a box to see its details or enable **Labels** and optionally **Track IDs** in Analysis settings. Dashed positions during playback are brief predictions. Neither predictions nor isolated frame inspections count as new observations.
+Boxes appear without labels by default. Hover over a box to see its details or enable **Labels** and optionally **Track IDs** in the **Analysis settings** menu next to the page title. Dashed positions during playback are brief predictions. Neither predictions nor isolated frame inspections count as new observations.
 
 Select **Inspect** on a recording to pause and analyze that frame. The local worker processes the whole frame and four overlapping crops on sufficiently large images. Seek while paused to inspect another frame. The last 120 results are cached in memory for the current source. Continuing playback resumes the normal tracking pipeline. Inspect mode incurs additional latency and can introduce false positives. No full-video background scan is performed.
 

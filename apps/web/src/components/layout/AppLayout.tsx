@@ -5,6 +5,7 @@ import {
   LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen,
   Settings, UserCog, Users, X
 } from 'lucide-react';
+import { MONITOR_SOURCES } from '../../monitoring/sources';
 import { ThemeControl } from '../theme/ThemeControl';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { useAuthStore } from '../../store/auth';
@@ -18,7 +19,9 @@ import '../../styles/appearance.css';
 // Load the inference workspace only after requested, but preserve its state
 // once visited so playback and tab capture survive workspace navigation.
 const RealtimeAnalyze = lazy(() => import('../../pages/RealtimeAnalyze'));
-const LiveMonitoring = lazy(() => import('../../pages/LiveMonitoring'));
+const loadMonitor = () => import('../../pages/LiveMonitoring');
+const LiveMonitoring = lazy(loadMonitor);
+const cameraOrigins = new Set(MONITOR_SOURCES.map(source => new URL(source.url).origin));
 
 const EVERYONE = ['Viewer', 'Operator', 'Supervisor', 'Admin'];
 const PRIMARY_NAV = [
@@ -134,7 +137,9 @@ export function AppLayout() {
   };
 
   function warmCameraHosts() {
-    for (const origin of ['https://video.iowadot.gov','https://wzmedia.dot.ca.gov']) {
+    // Warm the player module on navigation intent, without starting video.
+    void loadMonitor().catch(() => { /* Navigation retries a failed prefetch. */ });
+    for (const origin of cameraOrigins) {
       if (document.head.querySelector('link[rel="preconnect"][href="' + origin + '"]')) continue;
       const link = document.createElement('link');
       link.rel = 'preconnect';

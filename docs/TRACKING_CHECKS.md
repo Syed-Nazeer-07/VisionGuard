@@ -27,12 +27,18 @@ Five hand-annotated 1280 × 720 highway frames from the [road evaluation](qa/ove
 
 The extra passes improved recall on this small sample at a cost in false positives and inference time. This comparison measured detection only. It does not measure ID switches, validate all classes or establish dense-scene recall. Do not use these five frames as an independent acceptance set after tuning. Full-frame plus four crops is restricted to explicit paused inspection.
 
-### Browser observations
+### Browser observations on the previous freeway selection
 
 - In 20 consecutive navigations to the four-camera grid, all four video elements fired their first playing event in all 20 runs. Time from navigation until the last player started had a median of 5.40 s, a nearest-rank p95 of 7.98 s and a maximum of 13.26 s. One Chromium context was reused with Vite, fixture sign-in and model delivery, real public HLS and a network proxy. This includes warm connections. Two separate runs under build load took 15.31 s and 17.56 s. Startup is separate from detection readiness.
 - On CPU fallback, four cameras shared approximately 0.7 detector samples per second in a short run. Individual samples took over a second. All four videos advanced, yet many results arrived after reliable optical matching was lost. **Last sample** shows the actual captured still with its own boxes and timestamp when results are late. It is separate from live track and speed counts. The public feeds are never paused to wait for inference.
 - Single-camera fullscreen, stopping the grid, selecting a new source while stopped and restarting all four were exercised against live streams. The separate analysis smoke test used a local sample video, real inference, a canvas camera stream and fixture authentication and storage. The short CPU fullscreen check uses half-speed playback.
 - Landing, registration and login were checked at widths of 320, 390, 768, 1366, 1920 and 2560 pixels in light and dark themes.
+
+### Street cameras and analysis layout · 25 December 2026
+
+- Reviewed daytime frames from 14 Iowa DOT cameras. The four defaults and two reserves passed playlist progression, cross-origin access and decoding checks. These are narrow observations. Camera direction, lighting and traffic can change.
+- In one Chromium run after adjusting HD buffering, the four defaults first played 10.88–12.00 seconds after navigation through the test proxy. All four were playing at ten checks three seconds apart. All four had analysis results at nine of those checks. The test used real HLS, fixture sign-in and the local YOLO11s model on CPU. It does not establish typical startup, continuous tracking accuracy or WebGPU throughput.
+- Tested fullscreen, changing one camera after stopping all feeds and resuming all four. Checked the analysis menu and page width at 320, 390, 820, 1024 and 1440 CSS pixels. The workspace smoke test compares the player rectangle before and after opening the menu on mobile.
 
 ## Remaining acceptance work
 

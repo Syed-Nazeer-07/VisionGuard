@@ -185,3 +185,14 @@ it('exposes low-score cars only as association candidates and keeps nested disti
   for(let c=0;c<84;c++)a[c*ANCHORS+1]=b[c*ANCHORS+1];
   expect(decodeTrafficVehicles(a,trafficLetterbox(640,640))).toHaveLength(2);
 });
+
+it('excludes trains on street cameras without fabricating trucks or changing file analysis', () => {
+  const tensor = outputFor(6, .88);
+  tensor[(4 + 7) * ANCHORS] = .24;
+  const transform = trafficLetterbox(1280, 720);
+  expect(decodeTrafficVehicles(tensor, transform)[0].className).toBe('train');
+  expect(decodeTrafficVehicles(tensor, transform, true, 'street')).toEqual([]);
+  for (const id of [1, 2, 3, 5, 7]) {
+    expect(decodeTrafficVehicles(outputFor(id, .86), transform, true, 'street')[0].classId).toBe(id);
+  }
+});

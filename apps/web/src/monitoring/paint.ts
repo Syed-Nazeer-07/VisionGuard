@@ -1,10 +1,10 @@
 import type { LiveTrack } from '../pipeline/tracker/liveProjection';
-import { vehicleOverlayLabels } from '../pipeline/rendering/vehicleOverlayLabels';
+import { vehicleSpeedLabel } from '../pipeline/rendering/vehicleOverlayLabels';
 import { placeLiveLabel, type LiveLabelAnchor, type OverlayRect } from '../pipeline/rendering/liveLabelPlacement';
 
 /** Coordinates originate in the exact bounded frame submitted to YOLO. */
 export function paintMonitorTracks(ctx: CanvasRenderingContext2D, tracks: readonly LiveTrack[],
-  width: number, height: number, prefix: string, showLabels = true, anchors?: Map<number, LiveLabelAnchor>) {
+  width: number, height: number, showLabels = true, anchors?: Map<number, LiveLabelAnchor>) {
   const bounds = { x: 0, y: 0, w: width, h: height };
   const occupied: OverlayRect[] = [];
   if (anchors?.size) {
@@ -22,10 +22,12 @@ export function paintMonitorTracks(ctx: CanvasRenderingContext2D, tracks: readon
     ctx.setLineDash(t.provisional || t.isPredicted ? [4, 3] : []);
     ctx.strokeRect(x, y, t.w, t.h);
     if (!showLabels || t.isPredicted || t.provisional) continue;
-    const labels = [...vehicleOverlayLabels(t, prefix + '-')];
-    if (Number.isFinite(t.confidence) && t.confidence >= 0 && t.confidence <= 1) labels[0] += ' ' + Math.round(t.confidence * 100) + '%';
+    // One consistent label format, independent of the box width. The
+    // camera header already gives context and IDs change on reacquisition.
+    const speed = vehicleSpeedLabel(t);
+    const label = t.className.toUpperCase() + (speed ? ' ' + speed : '');
     const placement = placeLiveLabel({ x, y, w: t.w, h: t.h }, bounds,
-      labels.map(l => ctx.measureText(l).width + 10), occupied, anchors?.get(t.id));
+      [ctx.measureText(label).width + 10], occupied, anchors?.get(t.id));
     if (!placement) continue;
     const { rect, variant } = placement;
     anchors?.set(t.id, { slot: placement.slot, variant });
@@ -33,7 +35,7 @@ export function paintMonitorTracks(ctx: CanvasRenderingContext2D, tracks: readon
     ctx.fillStyle = '#10221e';
     ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     ctx.fillStyle = '#b8ffe1';
-    ctx.fillText(labels[variant], rect.x + 5, rect.y + 13);
+    ctx.fillText(label, rect.x + 5, rect.y + 13);
   }
   ctx.restore();
 }

@@ -118,7 +118,8 @@ async function handleFrame(message: DetectorFrame) {
         !(result.data instanceof Float32Array)) {
       throw new Error('The detector returned an incompatible output tensor.');
     }
-    let candidates = decodeTrafficVehicles(result.data, processed.transform, !message.preview || !!message.tiled);
+    const scene = message.streamId === undefined ? 'mixed' : 'street';
+    let candidates = decodeTrafficVehicles(result.data, processed.transform, !message.preview || !!message.tiled, scene);
     // A second pass is opt-in, or opportunistic on a fast GPU. Both passes
     // use the very same captured bitmap, preventing cross-time fusion.
     const crop = !message.preview && message.detail ? chooseTrafficDetail(candidates,message.sourceWidth,message.sourceHeight) : null;
@@ -136,7 +137,7 @@ async function handleFrame(message: DetectorFrame) {
         const tensor=outputTensors[session.outputNames[0]];
         if(!(tensor.data instanceof Float32Array)||!matchesYoloTensor({isTensor:true,type:tensor.type,shape:tensor.dims},YOLO_OUTPUT_SHAPE))
           throw new Error('Incompatible detail tensor');
-        candidates=fuseTrafficDetail(first,decodeTrafficVehicles(tensor.data,detail.transform,true),crop);
+        candidates=fuseTrafficDetail(first,decodeTrafficVehicles(tensor.data,detail.transform,true,scene),crop);
       }catch(error){
         if (message.tiled) throw error;
         // A failed optional pass must not discard the valid full-frame pass.

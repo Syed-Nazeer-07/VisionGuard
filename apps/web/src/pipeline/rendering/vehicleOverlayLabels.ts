@@ -12,7 +12,11 @@ export function vehicleOverlayLabels(track: VehicleLabelSource, idPrefix = '#'):
   const vehicleClass = track.className.trim().toUpperCase() || 'VEHICLE';
   if (track.provisional) return [vehicleClass, vehicleClass, vehicleClass];
   const identity = idPrefix + track.id + ' ' + vehicleClass;
-  const speed = !track.isPredicted && track.speedKmh != null && Number.isFinite(track.speedKmh) &&
-    track.speedKmh >= 0 && track.speedKmh <= 160 ? '≈' + Math.round(track.speedKmh) + ' km/h' : '';
+  const speed = vehicleSpeedLabel(track);
   return speed ? [identity + ' ' + speed, vehicleClass + ' ' + speed, speed] : [identity, identity, vehicleClass];
+}
+
+export function vehicleSpeedLabel(track: VehicleLabelSource) {
+  return !track.provisional && !track.isPredicted && track.speedKmh != null && Number.isFinite(track.speedKmh) &&
+    track.speedKmh >= 0 && track.speedKmh <= 160 ? '≈' + Math.round(track.speedKmh) + ' km/h' : '';
 }
