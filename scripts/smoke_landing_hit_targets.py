@@ -171,18 +171,8 @@ def check_responsive_geometry(driver, width: int, height: int):
     WebDriverWait(driver, 5).until(lambda d: d.find_element(By.TAG_NAME, "html").get_attribute("data-theme") == "dark")
     Select(theme).select_by_value("system")
 
-    road = driver.find_element(By.CSS_SELECTOR, '.vgn-hero-demo .vgn-road')
+    road = driver.find_element(By.CSS_SELECTOR, '.vgn-hero-demo canvas')
     assert road.is_displayed() and road.size['height'] > 200
-    toggle = driver.find_element(By.CSS_SELECTOR, '#platform figure button')
-    driver.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'})", toggle)
-    WebDriverWait(driver, 10).until(lambda d: d.execute_script('''
-        const image = document.querySelector('#platform img');
-        return image?.complete && image.naturalWidth === 960;
-    '''))
-    assert len(driver.find_elements(By.CSS_SELECTOR, '.vgn-example rect')) == 9
-    toggle.click()
-    WebDriverWait(driver, 5).until(lambda d: toggle.get_attribute("aria-pressed") == "false")
-    assert not driver.find_elements(By.CSS_SELECTOR, '.vgn-example rect')
     assert len(driver.find_elements(By.CSS_SELECTOR, '.vgn-feature-strip > div')) == 3
     assert not driver.find_elements(By.CSS_SELECTOR, '.vgn-stage-tab')
     check_click_target(driver, '#platform a[href="/register"]', '/register')

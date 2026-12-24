@@ -54,7 +54,7 @@
 .vgn h1 > span > span { display: inline-block; animation: vgn-line .9s var(--vgn-ease) both; }
 .vgn h1 > span + span > span { animation-delay: .14s; }
 .vgn-locked { position: relative; padding: 0 .09em; }
-.vgn-locked::after, .vgn-vehicle i { content: ''; position: absolute; inset: 0; --c: var(--vgn-box); --s: 26px; --w: 5px; pointer-events: none;
+.vgn-locked::after { content: ''; position: absolute; inset: 0; --c: var(--vgn-box); --s: 26px; --w: 5px; pointer-events: none;
   background: linear-gradient(var(--c) 0 0) 0 0/var(--s) var(--w), linear-gradient(var(--c) 0 0) 0 0/var(--w) var(--s), linear-gradient(var(--c) 0 0) 100% 0/var(--s) var(--w), linear-gradient(var(--c) 0 0) 100% 0/var(--w) var(--s),
     linear-gradient(var(--c) 0 0) 0 100%/var(--s) var(--w), linear-gradient(var(--c) 0 0) 0 100%/var(--w) var(--s), linear-gradient(var(--c) 0 0) 100% 100%/var(--s) var(--w), linear-gradient(var(--c) 0 0) 100% 100%/var(--w) var(--s);
   background-repeat: no-repeat; }
@@ -68,26 +68,7 @@
 .vgn-button-line:hover { background: var(--vg-surface-soft); }
 
 .vgn-hero-demo { margin: clamp(36px,5vw,64px) 0 0; }
-.vgn-road { position: relative; overflow: hidden; background: #111; padding-block: 18px; }
-.vgn-road-lane { position: relative; height: clamp(84px,9vw,112px); border-top: 3px dashed #3a3a3a; }
-.vgn-road-lane:first-child { border-top: 0; }
-.vgn-road-lane:nth-child(3) { border-top: 6px double #b9b9b9; }
-.vgn-road-lane[data-reverse] { transform: scaleX(-1); }
-.vgn-run { position: absolute; inset: 0; pointer-events: none; transform: translateX(var(--at)); animation: vgn-drive linear infinite; }
-.vgn-road:hover .vgn-run { animation-play-state: paused; }
-.vgn-vehicle { position: absolute; left: 0; top: 50%; translate: 0 -40%; padding: 8px 10px; transition: opacity .3s; }
-.vgn-vehicle svg { display: block; height: 46px; width: auto; fill: #ececec; }
-.vgn-vehicle svg path { fill: #2b2b2b; }
-.vgn-vehicle[data-kind="motorcycle"] svg { height: 30px; }
-.vgn-vehicle[data-kind="motorcycle"] svg path { fill: #ececec; }
-.vgn-vehicle i { --s: 13px; --w: 2px; }
-.vgn-vehicle b { position: absolute; left: 0; bottom: 100%; padding: 1px 7px; border-radius: 3px; background: var(--vgn-box); color: #07251a; font-size: 12px; font-weight: 700; }
-.vgn-road-lane[data-reverse] b { transform: scaleX(-1); }
-.vgn-road[data-filter="car"] .vgn-vehicle:not([data-kind="car"]),
-.vgn-road[data-filter="truck"] .vgn-vehicle:not([data-kind="truck"]),
-.vgn-road[data-filter="bus"] .vgn-vehicle:not([data-kind="bus"]),
-.vgn-road[data-filter="motorcycle"] .vgn-vehicle:not([data-kind="motorcycle"]) { opacity: .16; }
-.vgn-road:not([data-filter="all"]) .vgn-vehicle i { --w: 3px; }
+.vgn-highway { display: block; width: 100%; height: clamp(420px,66vh,720px); background: #07090d; }
 .vgn-hero-demo figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-top: 16px; color: var(--vg-subtext); font-size: 13px; }
 .vgn-hero-demo figcaption > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .vgn-hero-demo button { min-height: 40px; padding-inline: 16px; border: 1px solid var(--vg-border); border-radius: 999px; background: transparent; color: var(--vg-text); font-weight: 650; cursor: pointer; transition: background .2s, color .2s; }
@@ -95,15 +76,8 @@
 
 .vgn-section { padding-block: clamp(80px,9vw,160px); scroll-margin-top: calc(var(--vgn-header-height) + 12px); }
 
-/* Real frame */
 .vgn-product-showcase { display: grid; grid-template-columns: minmax(0,1fr); gap: 32px; }
-.vgn-example { margin: clamp(28px,4vw,48px) 0 0; }
-.vgn-example > div { position: relative; overflow: hidden; border-radius: 24px; }
-.vgn-example img { display: block; width: 100%; height: auto; }
-.vgn-example svg[viewBox="0 0 1280 720"] { position: absolute; inset: 0; width: 100%; height: 100%; stroke: var(--vgn-box); stroke-width: 3.5; fill: none; }
-.vgn-example figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding-top: 14px; }
-.vgn-example button, .vgn-ticket button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding-inline: 20px; border: 1.5px solid currentColor; border-radius: 999px; background: transparent; font-weight: 650; cursor: pointer; }
-.vgn-example figcaption a { font-size: 12px; color: var(--vg-subtext); }
+.vgn-ticket button { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 20px; border: 1.5px solid currentColor; border-radius: 999px; background: transparent; font-weight: 650; cursor: pointer; }
 .vgn-feature-strip { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: clamp(20px,4vw,64px); }
 .vgn-feature-strip > div { border-top: 3px solid var(--vg-text); padding-top: 18px; }
 .vgn-feature-strip p { margin: 0; color: var(--vg-subtext); line-height: 1.6; }
@@ -182,8 +156,6 @@
 .vgn-motion .vgn-revealed [data-rise] { opacity: 1; translate: 0 0; }
 .vgn-motion .vgn-workflow li::after { transform: scaleX(0); transition: transform .7s var(--vgn-ease); transition-delay: calc(var(--i) * 450ms + 250ms); }
 .vgn-motion .vgn-revealed .vgn-workflow li::after { transform: scaleX(1); }
-.vgn-motion .vgn-example rect { stroke-dasharray: 1; stroke-dashoffset: 1; }
-.vgn-motion .vgn-revealed .vgn-example rect { animation: vgn-draw .7s .3s var(--vgn-ease) forwards; }
 @supports (animation-timeline: scroll()) {
   .vgn-progress { animation: vgn-progress linear both; animation-timeline: scroll(root); }
 }
@@ -191,8 +163,6 @@
 @keyframes vgn-line { from { transform: translateY(105%); } to { transform: none; } }
 @keyframes vgn-enter { from { opacity: 0; translate: 0 18px; } to { opacity: 1; translate: 0 0; } }
 @keyframes vgn-lock { from { opacity: 0; scale: 1.35; } to { opacity: 1; scale: 1; } }
-@keyframes vgn-drive { from { transform: translateX(-220px); } to { transform: translateX(100%); } }
-@keyframes vgn-draw { to { stroke-dashoffset: 0; } }
 @keyframes vgn-progress { to { transform: scaleX(1); } }
 
 @media (max-width: 1020px) {
@@ -213,7 +183,6 @@
   .vgn-nav-tools { gap: 8px; }
   .vgn-section { padding-block: 72px; }
   .vgn h1 { font-size: 21vw; }
-  .vgn-example > div { border-radius: 14px; }
 }
 @media (max-width: 400px) {
   .vgn-nav { gap: 8px; }

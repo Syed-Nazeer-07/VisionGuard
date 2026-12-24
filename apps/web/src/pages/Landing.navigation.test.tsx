@@ -56,13 +56,7 @@ describe('native browser navigation from the public landing page', () => {
       const trucks = Array.from(host.querySelectorAll<HTMLButtonElement>('.vgn-hero-demo button'))
         .find(button => button.textContent === 'Trucks')!;
       act(() => trucks.click());
-      expect(host.querySelector('.vgn-road')?.getAttribute('data-filter')).toBe('truck');
-      expect(host.querySelector('#platform img')?.getAttribute('src')).toBe('/imagery/motorway-recording-frame.webp');
-      const toggle = host.querySelector<HTMLButtonElement>('.vgn-example button')!;
-      expect(host.querySelectorAll('.vgn-example rect')).toHaveLength(9);
-      act(() => toggle.click());
-      expect(toggle.getAttribute('aria-pressed')).toBe('false');
-      expect(host.querySelectorAll('.vgn-example rect')).toHaveLength(0);
+      expect(trucks.getAttribute('aria-pressed')).toBe('true');
       expect(host.querySelector('#platform a[href="/register"]')).not.toBeNull();
       expect(host.querySelectorAll('.vgn-feature-strip > div')).toHaveLength(3);
       expect(host.querySelector('.vgn-stage-tab')).toBeNull();

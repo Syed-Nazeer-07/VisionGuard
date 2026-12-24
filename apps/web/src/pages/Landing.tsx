@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowDown, ArrowRight, ArrowUpRight, ChevronRight, Film, Menu, Monitor, ScanLine, ShieldCheck, Video, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUpRight, ChevronRight, Film, Menu, Monitor, ShieldCheck, Video, X } from 'lucide-react';
 import { ThemeControl } from '../components/theme/ThemeControl';
 import '@fontsource/barlow-semi-condensed/latin-600.css';
 import '@fontsource/barlow-semi-condensed/latin-700.css';
+import { Highway, type Kind } from '../components/landing/Highway';
 import './Landing.css';
 
 const sections = [
@@ -18,36 +19,11 @@ function Brand() {
   </a>;
 }
 
-// YOLO11s full frame plus adaptive detail, in 1280 × 720 source coordinates.
-// Static results keep the public page independent of the inference runtime.
-const sampleBoxes = [
-  [221,627,130,85], [172,594,120,72], [567,499,50,35], [646,566,71,53], [806,508,48,43],
-  [654,407,47,48], [456,542,72,52], [543,662,114,57], [631,472,34,26]
-];
-
-type Kind = 'car' | 'truck' | 'bus' | 'motorcycle';
 const kinds: [Kind | 'all', string][] = [['all','Everything'], ['car','Cars'], ['truck','Trucks'], ['bus','Buses'], ['motorcycle','Motorcycles']];
-
-// An illustration, not detector output: [kind, starting position in %] for each lane.
-const lanes: { seconds: number; reverse?: boolean; vehicles: [Kind, number][] }[] = [
-  { seconds: 17, reverse: true, vehicles: [['car',8], ['truck',41], ['car',76]] },
-  { seconds: 23, reverse: true, vehicles: [['bus',22], ['motorcycle',58], ['car',88]] },
-  { seconds: 20, vehicles: [['truck',12], ['car',49], ['motorcycle',80]] },
-  { seconds: 14, vehicles: [['car',4], ['car',37], ['bus',66]] }
-];
-
-// Top view, facing right.
-function Vehicle({ kind }: { kind: Kind }) {
-  if (kind === 'truck') return <svg viewBox="0 0 190 60"><rect x="2" y="4" width="134" height="52" rx="5"/><rect x="142" y="8" width="46" height="44" rx="12"/><path d="M166 13h9q6 17 0 34h-9z"/></svg>;
-  if (kind === 'bus') return <svg viewBox="0 0 170 60"><rect x="2" y="5" width="166" height="50" rx="14"/><path d="M148 11h9q8 19 0 38h-9zM22 14h22v32H22zM54 14h22v32H54zM86 14h22v32H86z"/></svg>;
-  if (kind === 'motorcycle') return <svg viewBox="0 0 54 34"><rect x="2" y="13" width="50" height="8" rx="4"/><ellipse cx="26" cy="17" rx="13" ry="9"/><path d="M35 3h4v28h-4z"/></svg>;
-  return <svg viewBox="0 0 100 52"><rect x="2" y="3" width="96" height="46" rx="18"/><path d="M62 9h10q9 17 0 34H62zM22 11h9v30h-9q-7-15 0-30z"/></svg>;
-}
 
 const rise = (i: number) => ({ 'data-rise': true, style: { '--i': i } as CSSProperties });
 
 export function Landing() {
-  const [overlay, setOverlay] = useState(true);
   const [filter, setFilter] = useState<Kind | 'all'>('all');
   const [review, setReview] = useState<'Open' | 'Reviewed' | 'Dismissed'>('Open');
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -137,19 +113,12 @@ export function Landing() {
             <p>VisionGuard follows cars, trucks, buses and motorcycles across live cameras or recorded video, right in your browser.</p>
             <div className="vgn-hero-actions">
               <a href="/register" className="vgn-button vgn-button-accent">Get started <ArrowUpRight size={18}/></a>
-              <a href="#platform" className="vgn-button vgn-button-line">See a real frame <ArrowDown size={17}/></a>
+              <a href="#platform" className="vgn-button vgn-button-line">See what it does <ArrowDown size={17}/></a>
             </div>
           </div>
         </div>
         <figure className="vgn-hero-demo">
-          <div className="vgn-road" data-filter={filter} role="img" aria-label="Illustration of vehicles on a four-lane road, each outlined and labelled by type">
-            {lanes.map((lane, row) => <div className="vgn-road-lane" data-reverse={lane.reverse || undefined} key={row}>
-              {lane.vehicles.map(([kind, at]) => <div className="vgn-run" key={at}
-                style={{ '--at': at + '%', animationDuration: lane.seconds + 's', animationDelay: -(lane.seconds * at / 100) + 's' } as CSSProperties}>
-                <span className="vgn-vehicle" data-kind={kind}><Vehicle kind={kind}/><i/><b>{kind}</b></span>
-              </div>)}
-            </div>)}
-          </div>
+          <Highway filter={filter}/>
           <figcaption className="vgn-shell">
             <div role="group" aria-label="Highlight a vehicle type">
               {kinds.map(([id, label]) => <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>)}
@@ -161,22 +130,6 @@ export function Landing() {
 
       <section className="vgn-section vgn-shell vgn-reveal" id="platform">
         <div className="vgn-product-showcase">
-          <div className="vgn-product-heading">
-            <h2>This is a real motorway.</h2>
-            <figure className="vgn-example">
-              <div>
-                <img src="/imagery/motorway-recording-frame.webp" width="960" height="540" loading="lazy"
-                  alt="Cars and trucks approaching a bridge on the A40 motorway"/>
-                {overlay && <svg viewBox="0 0 1280 720" aria-hidden="true">
-                  {sampleBoxes.map(([x,y,w,h]) => <rect key={x} x={x} y={y} width={w} height={h} pathLength={1}/>)}
-                </svg>}
-              </div>
-              <figcaption><button type="button" aria-pressed={overlay} onClick={() => setOverlay(v => !v)}>
-                <ScanLine size={16}/> {overlay ? 'Hide detections' : 'Show detections'}</button>
-                <a href="https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm">Kathinka Engels · CC BY 4.0</a>
-              </figcaption>
-            </figure>
-          </div>
           <div className="vgn-feature-strip" aria-label="Analysis capabilities">
             <div {...rise(0)}><h3>Vehicle detection</h3><p>Boxes and classes for what is on the road.</p></div>
             <div {...rise(1)}><h3>Movement tracking</h3><p>Each vehicle keeps its track across frames.</p></div>
@@ -262,7 +215,7 @@ export function Landing() {
     </main>
     <footer className="vgn-footer vgn-shell">
       <Brand/>
-      <a href="https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm">Motorway footage by Kathinka Engels · CC BY 4.0</a>
+      <a href="https://github.com/Syed-Nazeer-07/VisionGuard">Source code on GitHub</a>
     </footer>
   </div>;
 }
