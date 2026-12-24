@@ -29,7 +29,7 @@ export function Highway({ filter }: { filter: Kind | 'all' }) {
     };
 
     const resize = () => {
-      const scale = Math.min(2, window.devicePixelRatio || 1);
+      const scale = Math.min(1.5, window.devicePixelRatio || 1);
       width = canvas.clientWidth; height = canvas.clientHeight;
       canvas.width = width * scale; canvas.height = height * scale;
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
@@ -59,5 +59,5 @@ export function Highway({ filter }: { filter: Kind | 'all' }) {
   }, []);
 
   return <canvas ref={ref} className="vgn-highway" role="img"
-    aria-label="Illustration of a tree-lined morning highway with vehicles outlined and labelled by type"/>;
+    aria-label="Illustration of a foggy night highway with vehicles outlined and labelled by type"/>;
 }

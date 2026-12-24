@@ -68,7 +68,7 @@
 .vgn-button-line:hover { background: var(--vg-surface-soft); }
 
 .vgn-hero-demo { margin: clamp(36px,5vw,64px) 0 0; }
-.vgn-highway { display: block; width: 100%; height: clamp(420px,66vh,720px); background: #bfe0f7; }
+.vgn-highway { display: block; width: 100%; height: clamp(420px,66vh,720px); background: #0b0e12; }
 .vgn-hero-demo figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-top: 16px; color: var(--vg-subtext); font-size: 13px; }
 .vgn-hero-demo figcaption > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .vgn-hero-demo button { min-height: 40px; padding-inline: 16px; border: 1px solid var(--vg-border); border-radius: 999px; background: transparent; color: var(--vg-text); font-weight: 650; cursor: pointer; transition: background .2s, color .2s; }
