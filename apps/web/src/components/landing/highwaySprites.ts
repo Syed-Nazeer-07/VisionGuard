@@ -39,6 +39,9 @@ function fir(seed: number, haze: number) {
       }
     }
   }
+  // Low brush hides where the trunk meets the ground.
+  g.fillStyle = '#07090b';
+  for (let k = 0; k < 6; k++) { g.beginPath(); g.ellipse(mid + (rnd() - .5) * W * .8, H, W * (.08 + rnd() * .1), 12 + rnd() * 24, 0, Math.PI, 0); g.fill(); }
   if (haze > 0) {
     g.globalCompositeOperation = 'source-atop';
     g.fillStyle = `rgba(82,92,105,${haze})`; g.fillRect(0, 0, W, H);
@@ -75,4 +78,17 @@ export function overlay(width: number, height: number, horizon: number) {
     g.fillRect((i * 733.7) % width, (i * i * 13.3 + i * 3.1) % height, 1.5, 1.5);
   }
   return layer;
+}
+
+const glows = new Map<string, HTMLCanvasElement>();
+// A soft light of one colour ("r,g,b"), reused for every lamp.
+export function glow(color: string) {
+  let c = glows.get(color);
+  if (c) return c;
+  c = canvas(128, 128);
+  const g = c.getContext('2d')!, r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, `rgba(${color},1)`); r.addColorStop(.14, `rgba(${color},.65)`); r.addColorStop(1, `rgba(${color},0)`);
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  glows.set(color, c);
+  return c;
 }

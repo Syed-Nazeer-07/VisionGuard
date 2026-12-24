@@ -18,10 +18,15 @@ export function Highway({ filter }: { filter: Kind | 'all' }) {
     const ctx = context;
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const scene = createScene(still);
-    let width = 0, height = 0, last = 0, frame = 0, visible = true;
+    let width = 0, height = 0, last = 0, frame = 0, visible = true, detail = 1280, slow = 0;
     const draw = () => drawScene(ctx, scene, width, height, filterRef.current);
 
     const tick = (time: number) => {
+      // Drop the resolution once if this device keeps missing frames.
+      if (detail > 900 && last) {
+        slow = Math.max(0, slow + (time - last > 24 ? 1 : -1));
+        if (slow > 45) { detail = 900; resize(); }
+      }
       stepScene(scene, Math.min(.05, last ? (time - last) / 1000 : 0));
       last = time;
       draw();
@@ -29,7 +34,8 @@ export function Highway({ filter }: { filter: Kind | 'all' }) {
     };
 
     const resize = () => {
-      const scale = Math.min(1.5, window.devicePixelRatio || 1);
+      // The scene is soft by nature, so a capped backing size looks the same and draws far faster.
+      const scale = Math.min(window.devicePixelRatio || 1, detail / Math.max(1, canvas.clientWidth));
       width = canvas.clientWidth; height = canvas.clientHeight;
       canvas.width = width * scale; canvas.height = height * scale;
       ctx.setTransform(scale, 0, 0, scale, 0, 0);

@@ -1,4 +1,4 @@
-import { overlay, sprites } from './highwaySprites';
+import { glow, overlay, sprites } from './highwaySprites';
 
 // Drawing for the landing page's illustrative foggy night highway. Not detector output.
 // World units are roughly metres: x across the road, y up, z ahead of the camera.
@@ -71,7 +71,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene, width: nu
         kept.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, CLIP]);
       }
     });
-    if (kept.length > 2) { fill(kept.map(point), color); if (edges) { ctx.strokeStyle = 'rgba(180,202,230,.24)'; ctx.lineWidth = 1; ctx.stroke(); } }
+    if (kept.length > 2) { fill(kept.map(point), color); if (edges && kept[0][2] < 45) { ctx.strokeStyle = 'rgba(180,202,230,.24)'; ctx.lineWidth = 1; ctx.stroke(); } }
   };
   let edges = false;
   const ground = (x1: number, x2: number, z1: number, z2: number, color: string) =>
@@ -126,13 +126,9 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene, width: nu
       for (const side of [-1, 1]) {
         const [px, py] = point([x + side * w * .34, y, z]);
         const color = oncoming ? '255,244,214' : '255,62,48', radius = Math.max(5, focal * (v.kind === 'motorcycle' ? .34 : 1.1) / z);
-        const g = ctx.createRadialGradient(px, py, 0, px, py, radius);
-        g.addColorStop(0, `rgba(${color},1)`); g.addColorStop(.14, `rgba(${color},.7)`); g.addColorStop(1, `rgba(${color},0)`);
         const before = ctx.globalAlpha; ctx.globalAlpha = Math.min(1, before + .45); ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = g; ctx.fillRect(px - radius, py - radius, radius * 2, radius * 2);
-        const streak = ctx.createLinearGradient(px - radius * 2, 0, px + radius * 2, 0);
-        streak.addColorStop(0, `rgba(${color},0)`); streak.addColorStop(.5, `rgba(${color},.35)`); streak.addColorStop(1, `rgba(${color},0)`);
-        ctx.fillStyle = streak; ctx.fillRect(px - radius * 2, py - 1, radius * 4, 2);
+        ctx.drawImage(glow(color), px - radius, py - radius, radius * 2, radius * 2);
+        ctx.drawImage(glow(color), px - radius * 2, py - radius * .06, radius * 4, radius * .12);
         ctx.globalAlpha = before; ctx.globalCompositeOperation = 'source-over';
       }
     };
@@ -276,9 +272,8 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene, width: nu
     const [bx, by] = point([x, 0, z]), [, ty] = point([x, 8, z]), [hx] = point([x - Math.sign(x) * 1.6, 8, z]);
     ctx.globalAlpha = fade; ctx.strokeStyle = '#05070a'; ctx.lineWidth = Math.max(1, focal * .16 / z);
     ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, ty); ctx.lineTo(hx, ty); ctx.stroke();
-    const r = focal * 2.6 / z, g = ctx.createRadialGradient(hx, ty, 0, hx, ty, r);
-    g.addColorStop(0, 'rgba(255,222,170,.95)'); g.addColorStop(.12, 'rgba(255,210,150,.4)'); g.addColorStop(1, 'rgba(255,200,140,0)');
-    ctx.fillStyle = g; ctx.fillRect(hx - r, ty - r, r * 2, r * 2); ctx.globalAlpha = 1;
+    const r = focal * 2.6 / z;
+    ctx.drawImage(glow('255,214,155'), hx - r, ty - r, r * 2, r * 2); ctx.globalAlpha = 1;
   };
   const posts = [0, 1, 2, 3, 4, 5].flatMap(i => {
     const z = wrap(14 + i * 22, scene.travel, 3, 132);
@@ -286,22 +281,20 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene, width: nu
   });
   // Two staggered rows of forest on each side, fading into the fog.
   const { firs, puff } = sprites();
-  const pines = Array.from({ length: 180 }, (_, i) => {
+  const pines = Array.from({ length: 150 }, (_, i) => {
     const row = i % 4, side = noise(i + 2) > .5 ? 1 : -1;
-    const z = wrap(16 + Math.floor(i / 8) * 4.4 + noise(i) * 4.5, scene.travel, 9, 132);
+    const z = wrap(9 + i * (132 / 150) + noise(i) * 4.5, scene.travel, 9, 132);
     const wx = side * (13 + row * 5 + noise(i + 9) * 5);
     return { z: z + row * .1, paint: () => {
       const [x, y] = point([wx, 0, z]), h = focal * (6 + noise(i + 3) * 7 + row * 1.3) / z, w = h * 460 / 900;
       const level = Math.max(0, Math.min(firs.length - 1, Math.round((z - 22) / 28 + (row > 1 ? .5 : 0))));
+      if (h < 8 || x + w / 2 < 0 || x - w / 2 > width) return;
       ctx.globalAlpha = z > 110 ? Math.max(0, 1 - (z - 110) / 40) : 1;
       ctx.drawImage(firs[level][i % firs[level].length], x - w / 2, y - h * .98, w, h);
-      // Low brush hides where the trunk meets the ground.
-      ctx.fillStyle = ['#07090b', '#1b2127', '#2e363f', '#46505c'][level];
-      for (let k = 0; k < 5; k++) { ctx.beginPath(); ctx.ellipse(x + (noise(i * 5 + k) - .5) * w * .9, y, w * (.08 + noise(k + i) * .1), h * (.012 + noise(k * 3 + i) * .025), 0, Math.PI, 0); ctx.fill(); }
       ctx.globalAlpha = 1;
     } };
   });
-  const banks = Array.from({ length: 46 }, (_, i) => {
+  const banks = Array.from({ length: 24 }, (_, i) => {
     const z = wrap(16 + noise(i) * 110, scene.travel * .8, 14, 110), wx = (noise(i + 40) - .5) * 60;
     return { z, paint: () => {
       const [px, py] = point([wx, .6 + noise(i + 80) * 2.6, z]), w = focal * (9 + noise(i + 5) * 12) / z, h = w * (.22 + noise(i + 9) * .14);
