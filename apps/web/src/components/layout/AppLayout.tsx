@@ -39,7 +39,6 @@ const ADMIN_NAV = [
 ];
 
 type NavItem = (typeof PRIMARY_NAV)[number];
-const NAV = [...PRIMARY_NAV, ...DATA_NAV, ...ADMIN_NAV];
 const MODERN_PATHS = new Set(['/app', '/app/overview', '/app/analyze', '/app/monitor', '/app/videos',
   '/app/cases', '/app/analytics', '/app/reports', '/app/settings']);
 

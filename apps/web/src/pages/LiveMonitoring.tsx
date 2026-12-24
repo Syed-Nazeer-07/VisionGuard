@@ -3,7 +3,8 @@ import { CircleAlert, Play, Pause, RefreshCw } from 'lucide-react';
 import { MONITOR_SOURCES, availableMonitorSources, CALTRANS_POLICY, CALTRANS_TERMS, IOWA_CATALOG, IOWA_TERMS } from '../monitoring/sources';
 import { RoadCalibrationControl } from '../components/analysis/RoadCalibrationControl';
 import type { RoadCalibration } from '../pipeline/tracker/roadCalibration';
-import { CameraSpeedEstimator, fastestObservedSpeed } from '../monitoring/speed';
+import { CameraSpeedEstimator, visibleSummary } from '../monitoring/speed';
+import { makeMonitorSample, MonitorSampleButton, type MonitorSample } from '../monitoring/MonitorSample';
 import { FullscreenFeed } from '../monitoring/FullscreenFeed';
 import { MonitorFeed, type FeedElements, type FeedEvent, type FeedStatus } from '../monitoring/MonitorFeed';
 import { freshMonitorFrame, MIN_SAMPLE_INTERVAL_MS, nextFocusedMonitorSlot, STALL_MS } from '../monitoring/schedule';
@@ -22,8 +23,8 @@ import { useAuthStore } from '../store/auth';
 import '../styles/live-monitoring.css';
 
 const MODEL_PATH = resolveDeployedModelUrl(import.meta.env.VITE_YOLO_MODEL_URL, import.meta.env.PROD);
-type Sample = { at: number; mediaTime: number; tracks: LiveTrack[]; detections: number; ms: number; hz: number; classes: Record<string, number>; fastestKmh: number | null };
-type TileState = { status: FeedStatus; message?: string; sample?: Sample; aiError?: string; resolution?: string };
+type Sample = { still?: MonitorSample; confirmedEmpty?: boolean; at: number; mediaTime: number; tracks: LiveTrack[]; detections: number; ms: number; hz: number; classes: Record<string, number>; fastestKmh: number | null };
+type TileState = { generation?: number; status: FeedStatus; message?: string; sample?: Sample; aiError?: string; resolution?: string };
 type Slot = {
   anchors: Map<number, LiveLabelAnchor>;
   captureCanvas?: HTMLCanvasElement;
@@ -45,13 +46,6 @@ const clearCanvas = (canvas?: HTMLCanvasElement | null) => {
   if (canvas) canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
 };
 
-export function visibleSummary(boxes: readonly LiveTrack[]) {
-  const tracks = boxes.filter(t => !t.provisional && !t.isPredicted);
-  const classes: Record<string,number> = {};
-  for (const track of tracks) classes[track.className] = (classes[track.className] ?? 0) + 1;
-  return {tracks, classes, fastestKmh: fastestObservedSpeed(tracks)};
-}
-
 export default function LiveMonitoring({ active = true }: { active?: boolean }) {
   const user = useAuthStore(state => state.user?.id);
   return <MonitoringWorkspace key={user ?? 'signed-out'} active={active} />;
@@ -59,7 +53,7 @@ export default function LiveMonitoring({ active = true }: { active?: boolean }) 
 
 export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
   const activeRef = useRef(active);
-  activeRef.current = active;
+  useEffect(() => { activeRef.current = active; }, [active]);
   const stopRef = useRef<() => void>(() => {});
   const [sources, setSources] = useState(() => [...MONITOR_SOURCES]);
   const sourceRef = useRef(sources);
@@ -83,14 +77,21 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
   }
   const [tiles, setTiles] = useState(makeTiles);
   const [enhancedDetail,setEnhancedDetail]=useState(false);
-  const detailRef=useRef(false);detailRef.current=enhancedDetail;
+  const detailRef=useRef(false);
   const [labels,setLabels] = useState(false);
   const labelsRef = useRef(labels);
-  labelsRef.current = labels;
+  useEffect(() => {
+    detailRef.current = enhancedDetail;
+    labelsRef.current = labels;
+  }, [enhancedDetail, labels]);
   const [engine, setEngine] = useState('Standby');
   const [engineError, setEngineError] = useState('');
   const [engineAttempt, setEngineAttempt] = useState(0);
-  const slots = useRef(makeSlots());
+  const [channels] = useState(makeSlots);
+  const slots = useRef(channels);
+  function registerFeed(i: number, elements: FeedElements | null) {
+    slots.current[i].elements = elements;
+  }
   const workerRef = useRef<Worker | null>(null);
   const sequence = useRef(0);
   const updateTile = (i: number, patch: Partial<TileState>) =>
@@ -121,7 +122,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     slot.resolution = undefined;
     clearCanvas(slot.elements?.overlay);
     workerRef.current?.postMessage({ type: 'reset', streamId: i } satisfies DetectorRequest);
-    updateTile(i, { status, message, sample: undefined, aiError: undefined, resolution: undefined });
+    updateTile(i, { generation: slot.generation, status, message, sample: undefined, aiError: undefined, resolution: undefined });
   }
 
   function stopAll() {
@@ -274,7 +275,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
   }, [active]);
   // Retain connections and worker across tabs and workspace routes. Browser
   // background throttling is external; stale evidence is never painted as live.
-  stopRef.current = stopAll;
+  useEffect(() => { stopRef.current = stopAll; });
   useEffect(() => {
     const stop = () => stopRef.current();
     window.addEventListener('visionguard:stop-monitoring', stop);
@@ -312,7 +313,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
       slot.failed = true;
       slot.sample = undefined;
       slot.optical = undefined;
-        clearCanvas(slot.elements?.overlay);
+      clearCanvas(slot.elements?.overlay);
       updateTile(i, { aiError: message, sample: undefined });
     }
     function accept(event: DetectorEvent) {
@@ -354,9 +355,9 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
       slot.consecutiveErrors = 0;
       primaryModelMs=updatePrimaryInferenceMs(primaryModelMs,event.modelRunMs,request.detail);
       const now = performance.now();
-      const detections = event.detections ?? [];
       const classes: Record<string, number> = {};
       const sample: Sample = { at: request.at, mediaTime: request.mediaTime,
+        confirmedEmpty: event.detectionCount === 0 && slot.mediaTime - request.mediaTime <= .22,
         tracks: [], detections: event.detectionCount, classes, ms: event.inferenceMs, fastestKmh:null,
         hz: slot.lastResultAt ? 1000 / Math.max(1, now - slot.lastResultAt) : 0 };
       slot.lastResultAt = now;
@@ -364,7 +365,14 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
       const el = slot.elements;
       if (el && request.gray) {
         const origin = request.gray;
-        const rawBoxes = bridgeMonitorBoxes(monitorBoxes(event.tracks, detections), origin, slot.history, slot.mediaTime);
+        // Never overlay an old detector result on a different video frame.
+        // The fallback is an explicitly labeled still, separate from live counts.
+        if (activeRef.current && !document.hidden && slot.captureCanvas && event.detections &&
+            now - request.at > 400) {
+          sample.still = makeMonitorSample(slot.captureCanvas, origin.sourceWidth, origin.sourceHeight,
+            event.detections, Date.now() - (now - request.at));
+        }
+        const rawBoxes = bridgeMonitorBoxes(monitorBoxes(event.tracks, []), origin, slot.history, slot.mediaTime);
         const current = slot.history.filter(f => f.time > origin.time + .025 && f.time <= slot.mediaTime + .03).at(-1) ?? origin;
         const previous = slot.optical;
         const existing = previous && Math.abs(previous.frame.time-current.time)<=.025 ? previous.boxes : [];
@@ -395,10 +403,14 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
       const now = performance.now();
       for (let i = 0; i < slots.current.length; i++) {
         const slot = slots.current[i];
+        if (slot.sample?.confirmedEmpty && slot.mediaTime - slot.sample.mediaTime > .35) {
+          slot.sample = {...slot.sample, confirmedEmpty:false};
+          updateTile(i, {sample:slot.sample});
+        }
         if (slot.sample && (!freshMonitorFrame(slot.sample.at, now) || now - slot.frameAt > STALL_MS)) {
           slot.sample = undefined;
           slot.optical = undefined;
-            clearCanvas(slot.elements?.overlay);
+          clearCanvas(slot.elements?.overlay);
           updateTile(i, { sample: undefined });
         }
       }
@@ -436,7 +448,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
         slot.sample = undefined;
         slot.optical = undefined;
         slot.lastResultAt = 0;
-    slot.lastStatsAt = undefined;
+        slot.lastStatsAt = undefined;
         slot.stableAssignments.clear();
         slot.speedEstimator.clear();
         slot.smoother.clear(); slot.anchors.clear();
@@ -471,7 +483,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
         pending = request;
         worker.postMessage({ type: 'frame', bitmap, mediaTime: request.mediaTime,
           generation: request.generation, sourceWidth: width, sourceHeight: height,
-          requestId: request.id, streamId: i, diagnostics: true, detail } satisfies DetectorRequest, [bitmap]);
+          requestId: request.id, streamId: i, diagnostics: !gpu || primaryModelMs > 300, detail } satisfies DetectorRequest, [bitmap]);
         bitmap = null; // worker owns the bitmap
       } catch (error) {
         if (!disposed && slot.generation === request.generation) {
@@ -508,7 +520,8 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
 
   const liveCount = tiles.filter(t => t.status === 'live').length;
   const samples = tiles.filter(t => t.status === 'live' && t.sample);
-  const tracked = samples.reduce((sum, t) => sum + (t.sample?.tracks.length ?? 0), 0);
+  const verified = samples.filter(t => t.sample?.tracks.length || t.sample?.confirmedEmpty);
+  const tracked = verified.reduce((sum, t) => sum + (t.sample?.tracks.length ?? 0), 0);
   const detected = samples.reduce((sum, t) => sum + (t.sample?.detections ?? 0), 0);
   const rate = samples.reduce((sum, t) => sum + (t.sample?.hz ?? 0), 0);
   return <section className="vg-monitor">
@@ -530,6 +543,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     <div className="vg-monitor-grid">
       {sources.map((source, i) => {
         const tile = tiles[i], sample = tile.status === 'live' ? tile.sample : undefined;
+        const fallback = sample && !sample.tracks.length && !sample.confirmedEmpty ? sample.still : undefined;
         return <article className="vg-monitor-card" key={i}>
           <div className="vg-monitor-card-head">
             <span className={'vg-monitor-state state-' + tile.status} role="img" aria-label={tile.status} title={tile.status}><i/></span>
@@ -537,7 +551,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
               onChange={e => changeSource(i, e.target.value)}>
               {availableMonitorSources(sources, i).map(s => <option key={s.id} value={s.id}>{s.name} · {s.location}</option>)}
             </select>
-            <RoadCalibrationControl key={source.id+':'+slots.current[i].generation} video={()=>slots.current[i].elements?.video??null}
+            <RoadCalibrationControl key={source.id+':'+(tile.generation ?? 0)} video={()=>slots.current[i].elements?.video??null}
               value={calibrations[i]} onChange={value=>setSlotCalibration(i,value)} disabled={tile.status!=='live'}/>
             <button type="button" className="vg-feed-action"
               aria-label={!enabled[i] ? 'Start feed' : tile.status === 'offline' || tile.aiError ? 'Reconnect' : 'Stop feed'}
@@ -549,7 +563,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
           </div>
           <FullscreenFeed name={source.name} active={active} onExpanded={expanded => { if (expanded) focusRef.current=i; else if (focusRef.current===i) focusRef.current=null; }}>
             <MonitorFeed source={source} enabled={running && enabled[i]} attempt={attempts[i]}
-              active={active} register={elements => { slots.current[i].elements = elements; }}
+              active={active} register={elements => registerFeed(i, elements)}
               onStatus={event => feedStatus(i, event)} onFrame={time => feedFrame(i, time)}/>
             {tile.status !== 'live' && <div className={'vg-monitor-empty' + (tile.status === 'buffering' ? ' vg-monitor-buffering' : '')}>
               {tile.status === 'connecting' || tile.status === 'buffering'
@@ -559,8 +573,9 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
             </div>}
           </FullscreenFeed>
           <div className="vg-monitor-card-foot">
-            <strong>{sample && (sample.tracks.length || !sample.detections) ? sample.tracks.length + (sample.tracks.length === 1 ? ' vehicle' : ' vehicles') : '—'}</strong>
-            <span className="vg-class-line">{sample && Object.entries(sample.classes).map(([name,count]) =>
+            <MonitorSampleButton key={source.id} name={source.name} sample={fallback} active={active && tile.status === 'live'}/>
+            {!fallback && <strong>{sample && (sample.tracks.length || sample.confirmedEmpty) ? sample.tracks.length + (sample.tracks.length === 1 ? ' vehicle' : ' vehicles') : '—'}</strong>}
+            <span className="vg-class-line">{fallback && !sample?.detections ? '0 vehicles' : sample && Object.entries(fallback?.counts ?? sample.classes).map(([name,count]) =>
               count + ' ' + name + (count === 1 ? '' : name === 'bus' ? 'es' : 's')).join('  ·  ')}</span>
             {sample?.fastestKmh != null && <span title="Highest visible speed estimate">≈{Math.round(sample.fastestKmh)} km/h</span>}
           </div>
@@ -571,7 +586,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     <details className="vg-monitor-disclaimer">
       <summary>Camera details &amp; performance</summary>
       <div className="vg-monitor-summary">
-        {liveCount}/4 playing · {samples.length}/4 analyzed · {samples.length ? tracked : '—'} visible · {detected} last detections · {rate ? rate.toFixed(1) : '—'} combined FPS · {engine}
+        {liveCount}/4 playing · {samples.length}/4 analyzed · {verified.length ? tracked : '—'} visible · {detected} last detections · {rate ? rate.toFixed(1) : '—'} combined FPS · {engine}
       </div>
       {sources.map((source,i) => <p key={source.id}>
         <a href={source.catalog} target="_blank" rel="noreferrer">{source.name} · {source.provider}</a>

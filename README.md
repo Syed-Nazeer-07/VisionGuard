@@ -27,14 +27,14 @@ VisionGuard is a browser-first computer vision workspace for examining authorize
 | Area | Functionality |
 | --- | --- |
 | Live monitoring | Four agency-published live HLS feeds, automatic playback, browser-side vehicle detection overlays and camera-scoped track IDs |
-| Video analysis | Vehicle classification, tracking overlays, seeking, playback speed and composite fullscreen |
+| Video analysis | Vehicle classification, tracking overlays, seeking, playback speed, cached tiled frame inspection and synchronized fullscreen |
 | Analytics | Session history, repeatedly observed track IDs, class distribution and recorded observations |
 | Incident review | Automatic review candidates, manual flags and reviewed/dismissed/reopened states |
 | Reports | Session and vehicle PDF/CSV exports; incident-review CSV |
 | Data controls | Account-scoped local metadata, optional cloud synchronization and explicit original-video retention |
 | Workspace | Responsive navigation, light/dark/system appearance and account settings |
 
-Live analysis handles one video source at a time. [Live monitoring](docs/LIVE_MONITORING.md) is a separate four-camera traffic view which shares one model runtime and isolates vehicle tracking per feed. It does not scrape streams or download YouTube videos. Tab capture requires user consent.
+See [tracking and startup checks](docs/TRACKING_CHECKS.md) for measured results and known limits. Live analysis handles one video source at a time. [Live monitoring](docs/LIVE_MONITORING.md) is a separate four-camera traffic view which shares one model runtime and isolates vehicle tracking per feed. It does not scrape streams or download YouTube videos. Tab capture requires user consent.
 
 ## Engineering highlights
 

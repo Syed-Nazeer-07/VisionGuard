@@ -11,7 +11,7 @@ export function paintLiveOverlay(
   viewport: { width: number; height: number; dpr: number },
   anchors: Map<number, LiveLabelAnchor>,
   time: number,
-  options: { boxes: boolean; labels: boolean; ids?: boolean; pointer?: {x:number; y:number} | null },
+  options: { boxes: boolean; labels: boolean; ids?: boolean; inspection?: boolean; pointer?: {x:number; y:number} | null },
 ): PersistentTrack[] {
   const fit = Math.min(viewport.width / frame.width, viewport.height / frame.height);
   const bounds = {
@@ -40,8 +40,9 @@ export function paintLiveOverlay(
     point.y >= b.y && point.y <= b.y + b.h).sort((a,b) => a.w*a.h - b.w*b.h)[0];
   context.lineWidth = 1.6;
   for (const { track, x, y, w, h } of boxes) {
-    context.strokeStyle = track === hovered?.track ? '#fff' : track.isPredicted || track.provisional ? '#c0d7cf' : '#51f6b5';
-    context.setLineDash(track.isPredicted || track.provisional ? [4, 3] : []);
+    const uncertain = track.isPredicted || (track.provisional && !options.inspection);
+    context.strokeStyle = track === hovered?.track ? '#fff' : uncertain ? '#c0d7cf' : '#51f6b5';
+    context.setLineDash(uncertain ? [4, 3] : []);
     context.strokeRect(x, y, w, h);
   }
   if (options.labels || hovered) {
@@ -52,9 +53,9 @@ export function paintLiveOverlay(
     for (const box of boxes) {
       if (!options.labels && box !== hovered) continue;
       const variants = vehicleOverlayLabels(box.track);
+      const compact = box.track.speedKmh != null && !box.track.isPredicted ? variants[1] : variants[2];
       const labels = box === hovered ? [variants[0] + ' · ' + Math.round(box.track.confidence * 100) + '%'] :
-        options.ids ? variants : [box.track.speedKmh != null && !box.track.isPredicted ? variants[1] : variants[2],
-          box.track.speedKmh != null && !box.track.isPredicted ? variants[1] : variants[2], variants[2]];
+        options.ids ? variants : [compact, compact, variants[2]];
       const widths = labels.map(label => context.measureText(label).width + 12);
       const placement = placeLiveLabel(box, bounds, widths, occupied, box.track.provisional ? undefined : anchors.get(box.track.id));
       if (!placement) continue;

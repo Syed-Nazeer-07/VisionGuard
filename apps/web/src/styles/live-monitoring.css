@@ -46,3 +46,12 @@
 
 .vg-cameras-running > div { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:4px; padding:4px 10px; font-size:12px; color:inherit; }
 .vg-cameras-running button { text-decoration:underline; min-height:32px; }
+
+.vg-sample-button,.vg-monitor-sample header { display:flex; align-items:center; gap:6px; font-weight:600; }
+.vg-sample-button { min-height:30px; cursor:pointer; }
+.vg-monitor-sample { position:fixed; margin:auto; inset:0; width:min(92vw,800px); background:var(--vg-surface); color:var(--vg-text); border:1px solid var(--vg-border); border-radius:12px; }
+.vg-monitor-sample::backdrop { background:#0009; }
+.vg-monitor-sample header { padding:7px 12px; gap:10px; white-space:normal; }
+.vg-monitor-sample time { margin-left:auto; color:var(--vg-subtext); white-space:nowrap; }
+.vg-monitor-sample header button { min-width:36px; min-height:36px; display:grid; place-items:center; }
+.vg-monitor-sample canvas { width:100%; display:block; max-height:74vh; object-fit:contain; }

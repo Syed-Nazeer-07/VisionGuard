@@ -14,9 +14,9 @@ from urllib.parse import urljoin
 
 SOURCES = {
     "CA-11": "https://wzmedia.dot.ca.gov/D11/C008_NB_5_JSO_Rte_8.stream/playlist.m3u8",
-    "CA-22": "https://wzmedia.dot.ca.gov/D12/EB22GARDENGROVEBLVD.stream/playlist.m3u8",
-    "CA-55": "https://wzmedia.dot.ca.gov/D12/SB55DELMAR.stream/playlist.m3u8",
-    "CA-5": "https://wzmedia.dot.ca.gov/D12/SB5Broadway.stream/playlist.m3u8",
+    "IA-12": "https://video.iowadot.gov/hls/cedarrapids/crtv12lb/playlist.m3u8",
+    "IA-19": "https://video.iowadot.gov/hls/ankeny/dmtv019lb/playlist.m3u8",
+    "IA-114": "https://video.iowadot.gov/hls/ankeny/dmtv114lb/playlist.m3u8",
 }
 
 

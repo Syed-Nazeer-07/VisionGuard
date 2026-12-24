@@ -57,10 +57,23 @@ export function monitorBoxes(tracks: readonly LiveTrack[], detections: readonly 
 export function bridgeMonitorBoxes(boxes: LiveTrack[], origin: GrayFrame, history: readonly GrayFrame[], currentTime: number) {
   if (currentTime - origin.time > OPTICAL_MAX_AI_AGE_SEC || currentTime < origin.time - .03) return [];
   let previous = origin;
+  let missed: LiveTrack[] = [];
+  let lastGood = origin;
   for (const frame of history) {
     if (frame.time <= previous.time + .025 || frame.time > currentTime + .03) continue;
-    boxes = advanceOpticalTracks(boxes, previous, frame);
-    if (!boxes.length) return [];
+    const observed = advanceOpticalTracks(boxes, previous, frame);
+    const seen = new Set(observed.map(box => box.id));
+    // One corrupt or blurred intermediate frame must not break a long replay.
+    // Try the last good pixels directly against the next frame once. No
+    // predicted position is allowed to become an observation or a new ID.
+    if (missed.length && frame.time - lastGood.time <= .17) {
+      observed.push(...advanceOpticalTracks(missed, lastGood, frame));
+    }
+    missed = boxes.filter(box => !box.provisional && !seen.has(box.id))
+      .map(box => ({...box, isPredicted: true}));
+    lastGood = previous;
+    boxes = observed;
+    if (!boxes.length && !missed.length) return [];
     previous = frame;
   }
   // Exact sampled geometry is allowed briefly; after that it needs current pixel evidence.

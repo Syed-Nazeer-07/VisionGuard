@@ -41,3 +41,18 @@ it('uses stable identities across new detector IDs and marks brief optical misse
   expect(missed[0]).toMatchObject({isPredicted:true,lastOpticalAt:1.1});
   expect(advanceMonitorTracks(missed,frame(1.2),frame(1.3))).toEqual([]);
 });
+
+it('reacquires from real pixels across one blank history sample, never across a long gap', () => {
+  const textured = (time:number, dx:number) => {
+    const result = frame(time);
+    for (let y=37; y<63; y++) for (let x=37; x<63; x++)
+      result.pixels[y*100+x+dx] = (x*31+y*17)%210+35;
+    return result;
+  };
+  const start = textured(1,0);
+  const recovered = bridgeMonitorBoxes([track],start,[frame(1.05),textured(1.1,3)],1.1);
+  expect(recovered).toHaveLength(1);
+  expect(recovered[0].x).toBeCloseTo(53,0);
+  expect(recovered[0].isPredicted).toBe(false);
+  expect(bridgeMonitorBoxes([track],start,[frame(1.05),textured(1.25,3)],1.25)).toEqual([]);
+});

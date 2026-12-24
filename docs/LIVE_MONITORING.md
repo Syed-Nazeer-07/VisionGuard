@@ -1,12 +1,12 @@
 # Live monitoring
 
-Open **Live monitoring** in the signed-in workspace (/app/monitor). Four muted HLS players start automatically, with independent vehicle tracking. Stop all or individual feeds at any time. Monitoring connections and the worker remain mounted when you switch workspace pages or browser tabs. The browser/OS may throttle or suspend decoding and JavaScript in the background; the page keeps its session and reconnects if needed when visible. Stop all feeds or the sidebar’s background stop control to release the resources. The single-source Live analysis route remains available and shares the improved optical tracking and compact labels.
+Open **Live monitoring** in the signed-in workspace (/app/monitor). Four muted HLS players start automatically, with independent vehicle tracking. Stop all or individual feeds at any time. Monitoring connections and the worker remain mounted when you switch pages. The grid pauses inference on the separate Live analysis route and reduces background sampling on other pages. The browser/OS may throttle or suspend decoding and JavaScript in the background; the page keeps its session and reconnects if needed when visible. Stop all feeds or the sidebar’s background stop control to release the resources. The single-source Live analysis route remains available and shares the improved optical tracking and compact labels.
 
 ## Display and recovery
 
-- Each camera has one continuous live video with a transparent detection overlay, rather than separate live and sampled-frame modes. The detector returns both real vehicle detections and confirmed tracker IDs. Unconfirmed detections have a class and confidence but no persistent ID.
+- Each camera has one continuous live video with a transparent detection overlay, rather than separate live and sampled-frame modes. The card heading doubles as its camera picker. Labels are optional. Raw candidates stay out of the overlay until the tracker accepts them.
 - At most one model inference is in flight. A bounded, adaptive, up-to-20 Hz grayscale history lets a returned detection follow the actual consecutive decoded frames using conservative pixel-feature matching. Boxes expire without matching pixels, after two seconds without new AI evidence, on a discontinuity, or when the feed stops. This does not imply full-frame-rate neural inference.
-- Video displays its full aspect ratio and actual source resolution. Per-camera counts, vehicle classes, latency and sample rate describe the most recent inference, not cumulative traffic volume or speed.
+- Video displays its full aspect ratio and actual source resolution. The footer counts visually supported tracks by class, excluding predictions. A dash means the view is unconfirmed. On slower devices, **Last sample** opens the exact analyzed frame with its capture time. The adjacent class counts belong to that still. Closing it returns to the moving feed. Camera details & performance lists the provider, latest detector sample, latency and rate. The numbers are instantaneous, not cumulative.
 - Brief HLS fragment-boundary pauses no longer clear the analysis or hide the entire picture. If frames stop advancing, the player attempts live-edge recovery and one reconnect. On terminal failure, the slot attempts up to two different vetted sources automatically, if available. A selector allows manual switching without duplicating a selected camera. Selecting a replacement after Stop all starts only that camera. Start all feeds restores the remaining cameras without interrupting an already running feed. Other channels remain independent. Source outages and AI failures are visible; there are no simulated detections or loops labeled live.
 
 ## Sources and permission
@@ -15,22 +15,22 @@ Caltrans' [CWWP2 camera documentation](https://cwwp2.dot.ca.gov/closed-circuit-t
 
 The [Iowa DOT 511 data feeds](https://iowadot.gov/travel-tools/iowa-511/511-data-feeds) explicitly publish camera video and images, including credential-free GIS feature services. Its [May 2026 video-system advisory](https://iowadot.gov/news/2026-05-28/media-advisory-iowa-dot-updates-traffic-camera-video-system-data-feed-usersdevelopers) expressly directs integrators to obtain current video URLs from its official dataset. The [traffic camera dataset](https://www.arcgis.com/home/item.html?id=c4063f200a7b4da5826e2ac86c677cf5) is labeled CC BY 4.0 and links to the [GIS terms](https://iowadot.gov/policies-statements/terms-use). The app credits Iowa DOT, links the catalog and terms, and uses agency-owned IADOT records. The software only requests the agency-published video URL for in-browser traffic viewing and analysis; it does not copy, redistribute, relay, or store footage. The dataset license is not a guarantee of ownership of every linked image, availability, or unrestricted video rights.
 
-The following public HLS master/media/segment chains were checked on December 22, 2026, including CORS and advancing live media sequence. Iowa fragmented MP4 initialization segments were also fetched and checked. One real YOLO11s preview inference per captured frame helped select useful camera angles (not an accuracy study or guaranteed count):
+## Current camera selection
 
-| Default camera | Catalog | Decoded resolution | Vehicles detected in sample | Media sequence |
-| --- | --- | --- | --- | --- |
-| I-5 south of I-8, San Diego | [Caltrans D11](https://cwwp2.dot.ca.gov/data/d11/cctv/cctvStatusD11.json) | 640×480 | 1 | 24797 → 24799 |
-| SR-22 at Fairview, Garden Grove | [Caltrans D12](https://cwwp2.dot.ca.gov/data/d12/cctv/cctvStatusD12.json) | 768×432 | 10 | 57991 → 57993 |
-| SR-55 at Del Mar Avenue, Costa Mesa | [Caltrans D12](https://cwwp2.dot.ca.gov/data/d12/cctv/cctvStatusD12.json) | 768×432 | 4 | 32924 → 32926 |
-| I-5 at Broadway, Santa Ana | [Caltrans D12](https://cwwp2.dot.ca.gov/data/d12/cctv/cctvStatusD12.json) | 768×432 | 6 | 32923 → 32925 |
+| Default | Provider | Observed frame |
+| --- | --- | --- |
+| I-380 at H Avenue, Cedar Rapids | Iowa DOT | 480×270 |
+| I-5 south of I-8, San Diego | Caltrans D11 | 640×480 |
+| I-35/80 at Hickman Road, Des Moines | Iowa DOT | 480×270 |
+| I-235 at 5th Avenue, Des Moines | Iowa DOT | 480×270 |
 
-Additional vetted sources: SR-57 at Ball Road (1280×720, 1 detection; moved to reserve after browser buffering), I-235 at 5th Avenue (480×270, 8 detections), I-380 at H Avenue (480×270, 4 detections), I-35/80 at Hickman Road (480×270, 3), I-80 at 60th Street (480×270, 2) and I-235 west of downtown (480×270, 1). Unavailable candidates and poorly positioned views were excluded. Iowa provided daytime views while California was still predawn; neither guarantees daylight, a fixed camera position or continuous operation. The Iowa short live playlist window caused buffering in a slow test transport, so all four defaults use the more stable Caltrans views; Iowa remains available as a selectable daylight alternative and fallback. No API keys or new paid services are required.
+I-80 at 60th Street and I-235 west of downtown are the two reserve views. All six cameras appeared in the agency catalogs. The grid favors manageable traffic and useful daytime road views. The earlier Iowa short-playlist buffering risk still applies. Camera directions and weather can change. Three defaults share a provider, so a provider-wide failure can affect multiple cameras. See [tracking checks](TRACKING_CHECKS.md) for startup and CPU measurements.
 
 For a small manual health check, use `python3 scripts/probe-monitor-streams.py` (curl and FFmpeg). Do not automate bulk polling. The conditions require attribution, respect for third-party rights, and availability protection; use for traffic information and research rather than identifying individuals or enforcement. Contact agencies before scaling or broader redistribution.
 
 ## Resource boundaries
 
-One existing YOLO11s model and worker, independent tracker state, bounded 640-pixel samples (up to 1280 pixels for a detail pass), one in-flight request, no stream or frame queue, no uploaded video. Grayscale history is bounded to 48 samples per camera and reset on channel changes. The optical overlay is capped at 80 vehicles per camera, with CPU-adaptive visual cadence. Primary candidate counts are independent of displayed tracks. Clients pay bandwidth and compute costs. Public streams may buffer, become unavailable, change orientation or resolution, or be affected by glare and darkness. Accuracy is not guaranteed; low-resolution and small or occluded vehicles are harder to detect. This is not a traffic enforcement or safety-critical service.
+One existing YOLO11s model and worker, independent tracker state, bounded 640-pixel samples (up to 1280 pixels for a detail pass), one in-flight request, no stream or frame queue, no uploaded video. Grayscale history is bounded to 48 samples per camera and reset on channel changes. The optical overlay is limited to 160 selected detector candidates per frame, with CPU-adaptive visual cadence. Primary candidate counts are independent of displayed tracks. Clients pay bandwidth and compute costs. Public streams may buffer, become unavailable, change orientation or resolution, or be affected by glare and darkness. Accuracy is not guaranteed; low-resolution and small or occluded vehicles are harder to detect. This is not a traffic enforcement or safety-critical service.
 
 ## Playback, vehicle detail and calibrated speed
 

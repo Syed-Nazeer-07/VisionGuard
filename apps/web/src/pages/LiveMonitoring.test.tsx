@@ -1,7 +1,8 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MonitoringWorkspace, visibleSummary } from './LiveMonitoring';
+import { MonitoringWorkspace } from './LiveMonitoring';
+import { visibleSummary } from '../monitoring/speed';
 import type { FeedStatus } from '../monitoring/MonitorFeed';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

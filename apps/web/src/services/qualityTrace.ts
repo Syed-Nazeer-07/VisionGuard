@@ -92,6 +92,9 @@ export type QualityFrame = {
   // The evaluator REJECTS unannotated exports to prevent false accuracy.
   groundTruth: null;
   exitedIds: null;
+  // Stage where a previously painted ID stopped appearing. This is not
+  // evidence of a physical exit, which requires human annotation.
+  disappearances?: Array<{ id:number; stage:'tracking'|'projection'|'display' }>;
   predictions: Array<{
     id: number; className: string; confidence: number; isPredicted: boolean;
     workerId?: number; detectorTime?: number; opticalTime?: number; provisional?: boolean;
@@ -109,6 +112,7 @@ export function appendQualityFrame(
   tracks: readonly LiveTrack[],
   overlayAgeMs?: number | null,
   overlayEnabled = true,
+  stages?: { tracked: readonly LiveTrack[]; projected: readonly LiveTrack[] },
 ): boolean {
   if (!overlayEnabled || frames.length >= QA_MAX_FRAMES ||
       ![time, width, height].every(Number.isFinite) ||
@@ -116,8 +120,17 @@ export function appendQualityFrame(
   const previous = frames[frames.length - 1];
   if (previous && time - previous.time < QA_MIN_FRAME_INTERVAL_SEC) return false;
   if (previous && time <= previous.time) return false;
+  let disappearances: QualityFrame['disappearances'];
+  if (previous && stages) {
+    const visible = new Set(tracks.map(t=>t.id));
+    const tracked = new Set(stages.tracked.map(t=>t.id));
+    const projected = new Set(stages.projected.map(t=>t.id));
+    disappearances = previous.predictions.filter(t=>!visible.has(t.id)).map(({id})=>({
+      id, stage: !tracked.has(id) ? 'tracking' : !projected.has(id) ? 'projection' : 'display'
+    }));
+  }
   frames.push({
-    time, width, height, overlayAgeMs, groundTruth: null, exitedIds: null,
+    time, width, height, overlayAgeMs, groundTruth: null, exitedIds: null, disappearances,
     predictions: tracks.filter(t =>
       [t.x, t.y, t.w, t.h, t.confidence].every(Number.isFinite) &&
       t.w > 0 && t.h > 0 && t.className.trim() !== ''

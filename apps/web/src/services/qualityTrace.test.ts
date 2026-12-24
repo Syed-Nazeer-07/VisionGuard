@@ -85,3 +85,15 @@ it('records actual pre-association detector candidates and stage timings separat
   expect(summary.modelRunMs).toEqual({ samples:2, p50:170, p95:170 });
   expect(summary.detectorCandidateSamples).toBe(2);
 });
+
+it('separates disappearance stages from annotated exits', () => {
+  const frames: Parameters<typeof appendQualityFrame>[0] = [];
+  const cars = [1,2,3,4].map(id=>({...track,id}));
+  appendQualityFrame(frames,1,640,360,cars);
+  appendQualityFrame(frames,1.2,640,360,cars.slice(3),0,true,
+    {tracked:cars.slice(1),projected:cars.slice(2)});
+  expect(frames[1].disappearances).toEqual([
+    {id:1,stage:'tracking'}, {id:2,stage:'projection'}, {id:3,stage:'display'}
+  ]);
+  expect(frames[1].exitedIds).toBeNull();
+});

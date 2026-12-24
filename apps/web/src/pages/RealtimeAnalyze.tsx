@@ -32,7 +32,6 @@ import { resolveDeployedModelUrl } from '../services/modelUrl';
 import { hasAdvancedVideoFrame, isLiveFrameDiscontinuity, isStreamStalled, shouldPaintLiveOverlay } from '../services/streamRecovery';
 import { useAuthStore } from '../store/auth';
 import { monitorBoxes } from '../monitoring/overlay';
-import { getIOU } from '../pipeline/tracker/matching';
 import { abruptSceneChange, advanceOpticalTracks, takeGrayFrame, type GrayFrame } from '../pipeline/tracker/opticalTracking';
 import { reconcileVehicles, recoverBriefOpticalMisses, updateScreenSpeed, type PersistentTrack, type SpeedHistory } from '../pipeline/tracker/stableVehicles';
 import {
@@ -536,7 +535,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         }
         // Catch delayed YOLO results up to the present video frame. One weak
         // optical sample must not delete the entire vehicle trajectory.
-        let corrected: PersistentTrack[] = monitorBoxes(message.tracks, message.detections ?? []).map(t => ({
+        let corrected: PersistentTrack[] = monitorBoxes(message.tracks, []).map(t => ({
           ...t, lastDetectedAt: message.mediaTime, lastOpticalAt: message.mediaTime,
           speedKmh: null, speedIsEstimate: true
         }));
@@ -573,9 +572,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
           if (track.isPredicted || !updatedIds.has(track.id)) return track;
           return estimateTrackSpeed(track, latestTime, video);
         });
-        const provisional = corrected.filter(t => t.provisional && !t.isPredicted &&
-          !enriched.some(track => getIOU(track,t) >= .55));
-        flowTracksRef.current = [...enriched, ...provisional];
+        flowTracksRef.current = enriched;
         latestRef.current = { time: latestTime, tracks: flowTracksRef.current };
         const account = useAuthStore.getState().user?.id;
         if (account && activeRunRef.current) {
@@ -1557,7 +1554,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         try {
           worker.postMessage({
             type: 'frame', bitmap, requestId, generation, mediaTime, sourceWidth, sourceHeight,
-            diagnostics: true, detail
+            diagnostics: qualityEnabledRef.current, detail
           }, [bitmap]);
         } catch (error) {
           bitmap.close();
@@ -1638,6 +1635,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
           canvas.height = imageHeight;
         }
         const context = canvas.getContext('2d');
+        let projected: LiveTrack[] = [];
         let visibleTracks: PersistentTrack[] = [];
         let overlayAgeMs: number | null = null;
         if (context) {
@@ -1658,11 +1656,12 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
               observation.tracks, observation.time, displayedTime, frameWidth, frameHeight
             ) as PersistentTrack[];
             // A pause can advance currentTime without presenting new pixels.
+            projected = tracks;
             const boxTime = presentedMediaTimeRef.current ?? displayedTime;
             const displayTracks = reviewing ? tracks : boxSmootherRef.current.update(tracks.filter(t => !t.provisional), boxTime);
             visibleTracks = paintLiveOverlay(context, displayTracks,
               { width: frameWidth, height: frameHeight }, { width, height, dpr },
-              labelAnchorsRef.current, time, { boxes: showBoxes, labels: showLabels, ids: showIds, pointer: pointerRef.current });
+              labelAnchorsRef.current, time, { boxes: showBoxes, labels: showLabels, ids: showIds, inspection: reviewing, pointer: pointerRef.current });
             if (showBoxes && visibleTracks.length) overlayAgeMs = Math.round(Math.max(0, displayedTime - observation.time) * 1000);
           }
         }
@@ -1674,7 +1673,8 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
             !video.paused && !video.ended && !video.seeking) {
           appendQualityFrame(qualityFramesRef.current,
             presentedMediaTimeRef.current ?? video.currentTime,
-            video.videoWidth, video.videoHeight, visibleTracks, overlayAgeMs, showBoxes);
+            video.videoWidth, video.videoHeight, visibleTracks, overlayAgeMs, showBoxes,
+            {tracked: observation?.tracks ?? [], projected});
         }
         if (time - lastUI > 250) {
           lastUI = time;
@@ -2097,7 +2097,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
             <Info size={17} aria-hidden="true" />
             <p><strong>About detection accuracy</strong>
               {roadCalibration ? 'Speed estimates use the selected measured road rectangle. Recalibrate after any camera movement.' : 'Speed estimates use image motion and are uncalibrated.'}
-              Potential high-speed and stationary-vehicle events require human review.
+              {' '}Potential high-speed and stationary-vehicle events require human review.
               Crash, helmet and signal violations cannot be verified by this vehicle model.
             </p>
           </div>

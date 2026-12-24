@@ -1,0 +1,41 @@
+# Vehicle tracking checks · 24 December 2026
+
+## What was measured
+
+The browser app uses the existing YOLO11s weights. The runtime receives 640 × 640 inputs with letterboxing. The changes preserve capture times through optical replay, apply same-frame corrections, limit prediction at exits, require repeated evidence before changing class and solve nearby matches together. The detector and overlay selection limit is 160. This is a capacity limit, not an accuracy guarantee.
+
+### Synthetic tracking
+
+Run `npm test -w web -- denseTraffic` from the project root. The synthetic tensor contains separate, high-confidence cars, motorcycles, buses and trucks. The second frame shifts vehicles and reverses the detection order. Tests cover selection, crop fusion, worker IDs, reconciliation, elapsed time, exits and ambiguous associations. These tests exercise the code after inference.
+
+| Input objects | Selected after update |
+| ---: | ---: |
+| 50 | 50 |
+| 100 | 100 |
+| 150 | 150 |
+| 180 | 160 |
+
+### Real detector smoke test
+
+Five hand-annotated 1280 × 720 highway frames from the [road evaluation](qa/overhaul/after-road.json) cover 7.68–8.16 s. Only boxes with center y ≥ 200 are scored. The same vehicles recur. The test used FFmpeg frames, the existing deployed model through ONNX Runtime WASM, the app's decoder, its crop fusion and the repository evaluator. The inspection comparison used one full view plus four overlapping crops, each 58% of the original width and height. Browser resampling can differ.
+
+| Detector passes | Matched | False positives | Missed |
+| --- | ---: | ---: | ---: |
+| Full image | 18 | 0 | 7 |
+| Full image + one adaptive crop | 22 | 1 | 3 |
+| Full image + four overlapping crops | 23 | 2 | 2 |
+
+The extra passes improved recall on this small sample at a cost in false positives and inference time. This comparison measured detection only. It does not measure ID switches, validate all classes or establish dense-scene recall. Do not use these five frames as an independent acceptance set after tuning. Full-frame plus four crops is restricted to explicit paused inspection.
+
+### Browser observations
+
+- In 20 consecutive navigations to the four-camera grid, all four video elements fired their first playing event in all 20 runs. Time from navigation until the last player started had a median of 5.40 s, a nearest-rank p95 of 7.98 s and a maximum of 13.26 s. One Chromium context was reused with Vite, fixture sign-in and model delivery, real public HLS and a network proxy. This includes warm connections. Two separate runs under build load took 15.31 s and 17.56 s. Startup is separate from detection readiness.
+- On CPU fallback, four cameras shared approximately 0.7 detector samples per second in a short run. Individual samples took over a second. All four videos advanced, yet many results arrived after reliable optical matching was lost. **Last sample** shows the actual captured still with its own boxes and timestamp when results are late. It is separate from live track and speed counts. The public feeds are never paused to wait for inference.
+- Single-camera fullscreen, stopping the grid, selecting a new source while stopped and restarting all four were exercised against live streams. The separate analysis smoke test used a local sample video, real inference, a canvas camera stream and fixture authentication and storage. The short CPU fullscreen check uses half-speed playback.
+- Landing, registration and login were checked at widths of 320, 390, 768, 1366, 1920 and 2560 pixels in light and dark themes.
+
+## Remaining acceptance work
+
+Use an independent camera set with frame-by-frame IDs and true exits. Include close passes, occlusion, distant motorcycles, turns, freight vehicles, buses, dark roads and scenes with more than 100 visible vehicles. Follow [browser evaluation](BROWSER_TRACKING_EVALUATION.md). Report recall and false positives by size and class, visible gaps, switches per 100 tracks, box overlap, centre error and time to clear departures. Do not score screen recordings with existing overlays as clean input.
+
+On the target Surface Laptop in Edge, compare one and four feeds using WebGPU and CPU fallback. Record cold and warm starts separately. Measure per-camera frame drops, sample age, stalls, memory and reacquisition over 30 minutes. Compare a compatible smaller model only with approved weights and the same held-out footage. No replacement model, server inference or automatic footage uploads were introduced.

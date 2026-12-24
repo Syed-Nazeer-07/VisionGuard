@@ -60,3 +60,10 @@ export function fastestObservedSpeed(tracks: readonly LiveTrack[]): number | nul
   }
   return fastest;
 }
+
+export function visibleSummary(boxes: readonly LiveTrack[]) {
+  const tracks = boxes.filter(t => !t.provisional && !t.isPredicted);
+  const classes: Record<string,number> = {};
+  for (const track of tracks) classes[track.className] = (classes[track.className] ?? 0) + 1;
+  return {tracks, classes, fastestKmh: fastestObservedSpeed(tracks)};
+}
