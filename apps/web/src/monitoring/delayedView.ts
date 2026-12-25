@@ -6,12 +6,12 @@
 export type HeldFrame = { time: number; canvas: HTMLCanvasElement };
 
 const FPS = 24;
-const MAX_FRAMES = 48;
+const MAX_FRAMES = 60;
 
 export class DelayedView {
   private frames: HeldFrame[] = [];
   private spare: HTMLCanvasElement[] = [];
-  private delay = .5;
+  private delay = 1;
   private showing = -Infinity;
 
   clear() {
@@ -22,11 +22,11 @@ export class DelayedView {
   }
 
   /** Move the delay towards what the detector currently needs. */
-  aim(seconds: number, longest = 1.8) {
+  aim(seconds: number, longest = 2.2) {
     if (!Number.isFinite(seconds)) return;
-    const target = Math.max(.25, Math.min(longest, seconds));
+    const target = Math.max(1, Math.min(longest, seconds));
     // Small steps: a sudden change would look like a skip.
-    this.delay += Math.max(-.01, Math.min(.03, target - this.delay));
+    this.delay += Math.max(-.02, Math.min(.08, target - this.delay));
   }
 
   get lag() { return this.delay; }

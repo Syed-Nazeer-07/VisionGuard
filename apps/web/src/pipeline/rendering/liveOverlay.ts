@@ -47,18 +47,21 @@ export function paintLiveOverlay(
   }
   if (options.labels || hovered) {
     const occupied: Array<{ x: number; y: number; w: number; h: number }> = [];
+    // Vehicles that already have a label keep it; newcomers take what is left.
+    const crowded = boxes.length > 25;
     boxes.sort((a, b) => Number(b === hovered) - Number(a === hovered) || Number(!!a.track.provisional) - Number(!!b.track.provisional) ||
-      (b.w * b.h - a.w * a.h) || (a.track.id - b.track.id));
+      Number(anchors.has(b.track.id)) - Number(anchors.has(a.track.id)) || (a.track.id - b.track.id));
     context.font = '600 11px system-ui,sans-serif';
     for (const box of boxes) {
-      if (!options.labels && box !== hovered) continue;
+      // In heavy traffic, text on tiny far vehicles only hides the road.
+      if (box !== hovered && (!options.labels || (crowded && box.w < 32))) continue;
       const variants = vehicleOverlayLabels(box.track);
       const compact = box.track.speedKmh != null && !box.track.isPredicted ? variants[1] : variants[2];
       const labels = box === hovered ? [variants[0] + ' · ' + Math.round(box.track.confidence * 100) + '%'] :
         options.ids ? variants : [compact, compact, variants[2]];
       const widths = labels.map(label => context.measureText(label).width + 12);
       const placement = placeLiveLabel(box, bounds, widths, occupied, box.track.provisional ? undefined : anchors.get(box.track.id));
-      if (!placement) continue;
+      if (!placement) { anchors.delete(box.track.id); continue; }
       const { rect, slot, variant } = placement;
       if (box !== hovered && !box.track.provisional) anchors.set(box.track.id, { slot, variant, lastSeenMs: time });
       occupied.push(rect);

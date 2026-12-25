@@ -37,7 +37,7 @@ export function MonitorFeed({ source, enabled, active = true, attempt, register,
     const v = video.current!;
     if (!enabled) return;
     let closed = false, failed = false, recovering = false, hls: Hls | null = null;
-    let reconnectTimer = 0, reconnects = 0, connection = 0;
+    let reconnectTimer = 0, reconnects = 0, connection = 0, connectedAt = 0;
     let triedLiveSeek = false;
     let backgroundProgress = -1, backgroundFrames = -1, background = document.hidden || !activeRef.current;
     let frameId = 0, raf = 0, loadedAt = performance.now(), lastTime = -1;
@@ -67,6 +67,8 @@ export function MonitorFeed({ source, enabled, active = true, attempt, register,
       if (closed || failed || recovering || v.paused || v.seeking || v.readyState < 2 || !Number.isFinite(mediaTime)) return;
       if (Math.abs(mediaTime - lastTime) < .001) return;
       lastTime = mediaTime;
+      // A camera that has played well since its last reconnect gets another.
+      if (reconnects && performance.now() - connectedAt > 30_000) reconnects = 0;
       loadedAt = performance.now();
       triedLiveSeek = false;
       report('live');
@@ -116,15 +118,15 @@ export function MonitorFeed({ source, enabled, active = true, attempt, register,
     v.addEventListener('loadedmetadata', play);
     function connect() {
       const token = ++connection;
+      connectedAt = performance.now();
       if (Hls.isSupported()) {
         hls = new Hls({
           lowLatencyMode: false, startFragPrefetch: true, maxBufferLength: 30, maxMaxBufferLength: 40, backBufferLength: 3,
           capLevelToPlayerSize: false,
-          // Camera servers sometimes take seconds over one piece of video. Playing
-          // further behind live keeps enough in hand to carry on meanwhile.
-          // Five is the limit: the server lists seven pieces and deletes the oldest.
-          liveSyncDurationCount: source.hd ? 4 : 2,
-          liveMaxLatencyDurationCount: 5,
+          // These servers list only a few long pieces of video. Two behind live
+          // keeps one in hand while the next arrives.
+          liveSyncDurationCount: 2,
+          liveMaxLatencyDurationCount: 4,
           manifestLoadPolicy: { default: { maxTimeToFirstByteMs: 12000, maxLoadTimeMs: 15000,
             timeoutRetry: { maxNumRetry: 1, retryDelayMs: 500, maxRetryDelayMs: 1000 },
             errorRetry: { maxNumRetry: 1, retryDelayMs: 500, maxRetryDelayMs: 1000 } } },

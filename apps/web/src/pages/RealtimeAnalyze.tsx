@@ -470,7 +470,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
           Math.max(0, message.mediaTime - lastResultMediaRef.current);
         lastResultMediaRef.current = message.mediaTime;
         // Hold the picture just long enough for detection to reach it.
-        viewRef.current.aim(age + Math.min(interval, 2) * 1.15 + .08);
+        viewRef.current.aim(age + Math.min(interval, 2) * 2 + .1);
         const seen = asVehicles(tracker.boxesAt(message.mediaTime), message.mediaTime)
           .filter(track => !track.isPredicted);
         const account = useAuthStore.getState().user?.id;

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CircleAlert, Play, Pause, RefreshCw } from 'lucide-react';
-import { MONITOR_SOURCES, availableMonitorSources, IOWA_CATALOG, IOWA_TERMS } from '../monitoring/sources';
+import { MONITOR_SOURCES, availableMonitorSources, DELDOT_CATALOG } from '../monitoring/sources';
 import { visibleSummary } from '../monitoring/speed';
 import { FullscreenFeed } from '../monitoring/FullscreenFeed';
 import { MonitorFeed, type FeedElements, type FeedEvent, type FeedStatus } from '../monitoring/MonitorFeed';
@@ -303,7 +303,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
       slot.tracker.update(event.candidates ?? event.detections ?? [], request.mediaTime, request.width, request.height);
       // Hold the picture until the next sighting is usually known, so boxes are
       // drawn between two sightings and not guessed.
-      slot.view.aim((now - request.at) / 1000 + interval * 1.15 + .08);
+      slot.view.aim((now - request.at) / 1000 + interval * 2 + .1);
       slot.sample = { at: request.at, mediaTime: request.mediaTime, tracks: slot.sample?.tracks ?? [],
         classes: slot.sample?.classes ?? {}, fastestKmh: slot.sample?.fastestKmh ?? null,
         detections: event.detectionCount, ms: event.inferenceMs, hz: interval ? 1 / interval : 0 };
@@ -478,6 +478,6 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
         </article>;
       })}
     </div>
-    <p className="vg-monitor-disclaimer">Speeds are estimates. Cameras: <a href={IOWA_CATALOG} target="_blank" rel="noreferrer">Iowa DOT, CC BY 4.0</a> (<a href={IOWA_TERMS} target="_blank" rel="noreferrer">terms</a>). Night, weather and outages affect detection.{engine !== 'Standby' && ' Detector: ' + engine + '.'}</p>
+    <p className="vg-monitor-disclaimer">Speeds are estimates. Cameras: <a href={DELDOT_CATALOG} target="_blank" rel="noreferrer">Delaware DOT</a>. Night, weather and outages affect detection.{engine !== 'Standby' && ' Detector: ' + engine + '.'}</p>
   </section>;
 }

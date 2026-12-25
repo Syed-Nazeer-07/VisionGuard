@@ -9,25 +9,26 @@ const collide = (a: OverlayRect, b: OverlayRect) =>
   a.y < b.y+b.h+2 && a.y+a.h+2 > b.y;
 
 describe('stable, speed-preserving vehicle labels', () => {
-  it('pins a normal vehicle label inside its bounding box at top left', () => {
+  it('pins the label just above the box at its left edge', () => {
     const p = placeLiveLabel(box(100, 140), bounds, [90, 60], [])!;
-    expect(p).toMatchObject({ variant: 0, slot: 1 });
-    expect(p.rect.x).toBe(102);
-    expect(p.rect.y).toBe(142);
+    expect(p).toMatchObject({ variant: 0, slot: 0 });
+    expect(p.rect).toMatchObject({ x: 100, y: 121 });
   });
-  it('uses an above-box compact tag for a tiny distant vehicle', () => {
+  it('goes just inside the box only when there is no room above', () => {
+    const p = placeLiveLabel(box(100, 32), bounds, [90, 60], [])!;
+    expect(p).toMatchObject({ slot: 1 });
+    expect(p.rect.y).toBe(33);
+  });
+  it('uses the compact tag for a tiny distant vehicle', () => {
     const p = placeLiveLabel(box(100, 140, 14, 12), bounds, [110, 72], [])!;
     expect(p).toMatchObject({ variant: 1, slot: 0 });
-    expect(p.rect.y).toBe(120);
   });
-  it('preserves the anchor while it is free and moves only to avoid an overlap',()=>{
+  it('follows its vehicle and is left out, never moved, when another label is there',()=>{
     const first=placeLiveLabel(box(100,140),bounds,[90,60],[])!;
     const next=placeLiveLabel(box(110,140),bounds,[90,60],[],first)!;
     expect(next.slot).toBe(first.slot);
     expect(next.rect.x-first.rect.x).toBe(10);
-    const collision=box(110,142,90,18);
-    const crowded=placeLiveLabel(box(110,140),bounds,[90,60],[collision],first)!;
-    expect(collide(crowded.rect,collision)).toBe(false);
+    expect(placeLiveLabel(box(110,140),bounds,[90,60],[next.rect],first)).toBeNull();
   });
   it('uses a short class-only tag when a longer label will not fit',()=>{
     const p=placeLiveLabel(box(100,140),bounds,[600,550,38],[])!;
@@ -41,10 +42,10 @@ describe('stable, speed-preserving vehicle labels', () => {
     expect(labels[placement.variant]).toContain('km/h');
     expect(labels[placement.variant]).toContain('CAR');
   });
-  it('new overlapping labels try another slot, without hiding detection boxes', () => {
+  it('never overlaps two labels', () => {
     const a = placeLiveLabel(box(100,140), bounds, [90,60],[])!;
-    const b = placeLiveLabel(box(105,140), bounds,[90,60],[a.rect])!;
-    expect(collide(a.rect,b.rect)).toBe(false);
+    const b = placeLiveLabel(box(105,150), bounds,[90,60],[a.rect]);
+    expect(b === null || !collide(a.rect,b.rect)).toBe(true);
   });
   it('keeps the tag on its vehicle when right-edge clamp is necessary', () => {
     const p = placeLiveLabel(box(410, 142, 28, 18),bounds,[130,75],[])!;

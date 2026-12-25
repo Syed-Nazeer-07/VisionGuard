@@ -34,10 +34,9 @@ describe('monitor scheduling and source selection', () => {
     expect(MONITOR_SOURCES).toHaveLength(4);
     expect(new Set(MONITOR_SOURCES.map(s => s.url)).size).toBe(4);
     for (const s of MONITOR_CATALOG) {
-      expect(new URL(s.url).origin).toBe('https://video.iowadot.gov');
-      expect(s.name).not.toMatch(/^I-\d/);
+      expect(new URL(s.url).origin).toBe('https://video.deldot.gov');
       expect(s.url).toMatch(/playlist\.m3u8$/);
-      expect(new URL(s.catalog).origin).toBe('https://www.arcgis.com');
+      expect(new URL(s.catalog).origin).toBe('https://tmc.deldot.gov');
     }
   });
   it('never offers another active camera as a replacement', () => {
@@ -49,5 +48,5 @@ describe('monitor scheduling and source selection', () => {
 it('prioritizes a previously stalled camera with a fresh decoded frame',()=>{
   expect(nextFocusedMonitorSlot(0,[true,true,true,true],null,3,[100,110,15,90])?.index).toBe(2);
   expect(nextFocusedMonitorSlot(1,[true,true,true,true],null,0,[10,10,10,10])?.index).toBe(1);
-  expect(MONITOR_CATALOG).toHaveLength(6);
+  expect(MONITOR_CATALOG).toHaveLength(8);
 });

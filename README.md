@@ -16,7 +16,7 @@ Four public traffic cameras side by side, each with its own vehicle tracking, co
 
 ![Four live cameras with tracked vehicles](docs/images/live-monitoring.jpg)
 
-<sub>Camera images: <a href="https://www.arcgis.com/home/item.html?id=c4063f200a7b4da5826e2ac86c677cf5">Iowa DOT</a>, CC BY 4.0.</sub>
+<sub>Camera images: <a href="https://deldot.gov/map/">Delaware DOT</a>.</sub>
 
 ## Live analysis
 
@@ -47,7 +47,7 @@ VisionGuard is a portfolio project and a release candidate, not a traffic enforc
 - Small, distant, dark or glare-lit vehicles are often missed, so night results are much weaker than daytime ones.
 - Speeds come from a single uncalibrated camera. They are rough estimates and can be far from the true speed.
 - A road sign or other object can occasionally be boxed as a vehicle.
-- Live cameras belong to Iowa DOT. They can be slow, offline, dark or re-aimed.
+- Live cameras belong to Delaware DOT. Their streams pause or restart now and then, and can be offline, re-aimed or dark (Delaware daytime is about 5:45 pm to 3 am in India).
 - Review flags are not confirmed offences.
 
 ## How it works
