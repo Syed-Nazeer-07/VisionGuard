@@ -25,6 +25,8 @@ type Track = {
   strong: boolean;
   /** How many sightings were above the normal threshold. */
   clear: number;
+  /** A lorry or a bus. */
+  heavy: boolean;
   confidence: number;
   votes: Record<string, number>;
   speed: number | null;
@@ -44,6 +46,31 @@ function iou(a: Key, b: { x: number; y: number; w: number; h: number }) {
   const h = Math.min(a.y + a.h / 2, b.y + b.h / 2) - Math.max(a.y - a.h / 2, b.y - b.h / 2);
   if (w <= 0 || h <= 0) return 0;
   return w * h / (a.w * a.h + b.w * b.h - w * h);
+}
+
+const isHeavy = (classId: number) => classId === 5 || classId === 7;
+// A long lorry or bus is often reported twice: the cab, and the whole vehicle.
+const SAME_VEHICLE = .65;
+
+/** How much of the smaller box lies inside the other one. */
+function covered(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) {
+  const w = Math.min(a.x + a.w / 2, b.x + b.w / 2) - Math.max(a.x - a.w / 2, b.x - b.w / 2);
+  const h = Math.min(a.y + a.h / 2, b.y + b.h / 2) - Math.max(a.y - a.h / 2, b.y - b.h / 2);
+  return w <= 0 || h <= 0 ? 0 : w * h / Math.max(1, Math.min(a.w * a.h, b.w * b.h));
+}
+
+/** Join the parts of one long vehicle into a single box around all of it. */
+function joinParts(boxes: BoundingBox[]): BoundingBox[] {
+  const result: BoundingBox[] = [];
+  for (const box of [...boxes].sort((a, b) => b.prob - a.prob)) {
+    const i = isHeavy(box.classId) ? result.findIndex(o => isHeavy(o.classId) && covered(o, box) >= SAME_VEHICLE) : -1;
+    if (i < 0) { result.push(box); continue; }
+    const other = result[i];
+    const left = Math.min(other.x - other.w / 2, box.x - box.w / 2), right = Math.max(other.x + other.w / 2, box.x + box.w / 2);
+    const top = Math.min(other.y - other.h / 2, box.y - box.h / 2), bottom = Math.max(other.y + other.h / 2, box.y + box.h / 2);
+    result[i] = { ...other, x: (left + right) / 2, y: (top + bottom) / 2, w: right - left, h: bottom - top };
+  }
+  return result;
 }
 
 function className(track: Track) {
@@ -102,7 +129,7 @@ export class FeedTracker {
     this.width = width;
     this.height = height;
 
-    const boxes = detections.filter(d => [d.x, d.y, d.w, d.h, d.prob].every(Number.isFinite) && d.w > 1 && d.h > 1);
+    const boxes = joinParts(detections.filter(d => [d.x, d.y, d.w, d.h, d.prob].every(Number.isFinite) && d.w > 1 && d.h > 1));
     const predicted = this.tracks.map(track => this.predict(track, time));
     const usedTracks = new Set<number>(), usedBoxes = new Set<number>();
 
@@ -143,18 +170,30 @@ export class FeedTracker {
     boxes.forEach((box, d) => {
       if (usedBoxes.has(d) || !(isPrimaryVehicle(box) || box.prob >= WEAK_START)) return;
       // A second box on top of a tracked vehicle is the same vehicle.
-      if (this.tracks.some((track, t) => usedTracks.has(t) && iou(predicted[t], box) > .6)) return;
+      if (this.tracks.some((track, t) => usedTracks.has(t) && (iou(predicted[t], box) > .6 ||
+          (isHeavy(box.classId) && track.heavy && covered(predicted[t], box) >= SAME_VEHICLE)))) return;
       const track: Track = {
         id: this.nextId++, keys: [{ t: time, x: box.x, y: box.y, w: box.w, h: box.h }],
         born: time, seen: time, vx: 0, vy: 0, hits: 1, confirmed: box.prob >= .65, strong: isPrimaryVehicle(box),
         clear: isPrimaryVehicle(box) ? 1 : 0,
+        heavy: isHeavy(box.classId),
         confidence: box.prob, votes: {}, speed: null, speedAt: -Infinity
       };
       this.vote(track, box);
       this.tracks.push(track);
     });
 
+    // Two tracks on one long vehicle: the older identity stays.
+    const repeats = new Set<Track>();
+    for (const older of this.tracks) {
+      if (!older.heavy || repeats.has(older)) continue;
+      for (const younger of this.tracks) {
+        if (younger.id <= older.id || !younger.heavy || (older.seen !== time && younger.seen !== time)) continue;
+        if (covered(this.predict(older, time), this.predict(younger, time)) >= SAME_VEHICLE) repeats.add(younger);
+      }
+    }
     this.tracks = this.tracks.filter(track => {
+      if (repeats.has(track)) return false;
       if (track.seen === time) return true;
       const p = this.predict(track, time);
       // Never-confirmed sightings are never drawn and are soon forgotten.
@@ -207,6 +246,7 @@ export class FeedTracker {
     const first = track.keys[0];
     const moved = Math.hypot(x - first.x, y - first.y) > .4 * Math.sqrt(w * h) || w * h > first.w * first.h * 1.35;
     if (isPrimaryVehicle(box)) track.clear += 1;
+    track.heavy ||= isHeavy(box.classId);
     // A road sign the detector takes for a car now and then scores faintly in
     // between. Something that has not moved and does that needs a third clear look.
     const steady = track.clear === track.hits || track.clear >= 3;

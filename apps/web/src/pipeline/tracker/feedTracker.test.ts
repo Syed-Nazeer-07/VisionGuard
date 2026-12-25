@@ -73,6 +73,32 @@ describe('feed tracker', () => {
     expect(parked.boxesAt(.4)).toHaveLength(1);
   });
 
+  const truck = (x: number, y: number, w: number, h: number, prob = .8) =>
+    ({ x, y, w, h, prob, classId: 7, className: 'truck' });
+  // Measured from a tanker seen at an angle: the whole vehicle, and its cab.
+  const whole = truck(215, 357, 299, 304), cab = truck(162, 451, 213, 238, .7);
+
+  it('draws one box round a long lorry reported as a cab and a whole vehicle', () => {
+    const tracker = new FeedTracker();
+    tracker.update([whole, cab], 0, 1280, 720);
+    tracker.update([whole, cab], .2, 1280, 720);
+    const boxes = tracker.boxesAt(.2);
+    expect(boxes).toHaveLength(1);
+    expect(boxes[0].h).toBeGreaterThan(350);
+  });
+
+  it('keeps one lorry when the cab and the whole vehicle arrive in turns', () => {
+    const tracker = new FeedTracker();
+    for (let i = 0; i < 8; i++) tracker.update([i % 2 ? cab : whole], i * .2, 1280, 720);
+    expect(tracker.boxesAt(1.4)).toHaveLength(1);
+  });
+
+  it('keeps two lorries that only overlap at the edges', () => {
+    const tracker = new FeedTracker();
+    for (let i = 0; i < 3; i++) tracker.update([truck(300, 300, 200, 160), truck(440, 330, 200, 160)], i * .2, 1280, 720);
+    expect(tracker.boxesAt(.4)).toHaveLength(2);
+  });
+
   it('boxes a hundred vehicles when the detector reports them', () => {
     const tracker = new FeedTracker();
     const many = Array.from({ length: 100 }, (_, i) => car(40 + (i % 20) * 90, 60 + Math.floor(i / 20) * 120));

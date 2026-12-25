@@ -17,12 +17,16 @@ The [Iowa DOT 511 data feeds](https://iowadot.gov/travel-tools/iowa-511/511-data
 
 | Default | Provider | Observed frame |
 | --- | --- | --- |
-| E 1st St at Franklin St, Waterloo | Iowa DOT | 1920×1080 |
-| W Mullan Ave at Commercial St, Waterloo | Iowa DOT | 1920×1080 |
-| E Mullan Ave at Almond St, Waterloo | Iowa DOT | 1920×1080 |
-| W Mullan Ave at Franklin St, Waterloo | Iowa DOT | 1920×1080 |
+| I-80 at Fremont St, San Francisco | Caltrans | 1280×720 |
+| I-405 at 213th St, Carson | Caltrans | 1280×720 |
+| I-5 at Empire Ave, Burbank | Caltrans | 1280×720 |
+| I-280 at Saratoga Ave, San Jose | Caltrans | 1280×720 |
 
-The reserves are E 1st St at Lafayette St in Waterloo and Gordon Dr at Court St in Sioux City. They were chosen for light traffic and vehicles large enough to follow, from views at dusk. Traffic, weather, lighting and camera aim can change, and a provider outage can affect all six.
+The defaults are freeway views with steady traffic, chosen from night frames; check them in daylight too. The reserves and other choices are five Waterloo street views and Gordon Dr at Court St in Sioux City (Iowa DOT). Traffic, weather, lighting and camera aim can change, and a provider outage can affect all of its cameras.
+
+[Caltrans camera data](https://cwwp2.dot.ca.gov/documentation/cctv/cctv.htm) is published through its public data portal; the [conditions of use](https://dot.ca.gov/conditions-of-use) treat information there as public domain unless marked otherwise. The app credits Caltrans and links both.
+
+Camera servers can be slow to send a piece of video, so the player stays several pieces behind live (about 20 seconds on Caltrans, 12 on Iowa).
 
 The street grid discards train detections before tracking. A train score alone cannot establish a truck. Single-source analysis retains mixed vehicle classes, including trains. Optional grid labels show vehicle class and an estimated speed when available. Camera and track IDs remain internal.
 

@@ -118,12 +118,12 @@ export function MonitorFeed({ source, enabled, active = true, attempt, register,
       const token = ++connection;
       if (Hls.isSupported()) {
         hls = new Hls({
-          lowLatencyMode: false, startFragPrefetch: true, maxBufferLength: 10, maxMaxBufferLength: 18, backBufferLength: 3,
+          lowLatencyMode: false, startFragPrefetch: true, maxBufferLength: 30, maxMaxBufferLength: 40, backBufferLength: 3,
           capLevelToPlayerSize: false,
-          // Leave an extra fragment of headroom on HD street feeds to
-          // absorb decode and download jitter on the four-camera grid.
-          liveSyncDurationCount: source.hd ? 3 : 2,
-          liveMaxLatencyDurationCount: 5,
+          // Camera servers sometimes take seconds over one piece of video. Playing
+          // further behind live keeps enough in hand to carry on meanwhile.
+          liveSyncDurationCount: source.behind,
+          liveMaxLatencyDurationCount: source.behind + 3,
           manifestLoadPolicy: { default: { maxTimeToFirstByteMs: 12000, maxLoadTimeMs: 15000,
             timeoutRetry: { maxNumRetry: 1, retryDelayMs: 500, maxRetryDelayMs: 1000 },
             errorRetry: { maxNumRetry: 1, retryDelayMs: 500, maxRetryDelayMs: 1000 } } },
@@ -197,7 +197,8 @@ export function MonitorFeed({ source, enabled, active = true, attempt, register,
         play();
       }
       if (lastTime >= 0 && elapsed > 2500 && current === 'live') report('buffering');
-      if (elapsed > (lastTime < 0 ? 14_000 : STALL_MS)) reconnect('No new decoded frames from the provider.');
+      // Starting over throws away what has arrived, so allow a slow first piece.
+      if (elapsed > (lastTime < 0 ? 30_000 : STALL_MS)) reconnect('No new decoded frames from the provider.');
     }, 1000);
     return () => {
       closed = true;
