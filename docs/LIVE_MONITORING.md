@@ -17,12 +17,12 @@ The cameras are public streams of the Delaware Department of Transportation, lis
 
 | Default | Provider |
 | --- | --- |
-| I-95 south of DE 141, Newport | Delaware DOT |
-| I-95 north, before DE 1, Newark | Delaware DOT |
-| I-495 at 12th Street, Wilmington | Delaware DOT |
-| I-95 at the 4th Street overpass, Wilmington | Delaware DOT |
+| DE 2 at Harmony Road, Newark | Delaware DOT |
+| Lancaster Avenue at Jackson Street, Wilmington | Delaware DOT |
+| US 301 at Levels Road, Middletown | Delaware DOT |
+| US 40 at DE 896, Glasgow | Delaware DOT |
 
-The reserves are I-95 at DE 273, I-95 at US 202, I-95 north of Churchmans Road and I-495 at Yale Avenue. Operators can re-aim these cameras at any time.
+The reserves are Lancaster Avenue at Lincoln Street, Pennsylvania Avenue at Greenhill Avenue, DE 4 at DE 2 and DE 7 at DE 72. They are local roads and city streets, chosen for light traffic. Operators can re-aim these cameras at any time.
 
 The servers list only a few long pieces of video and sometimes restart a stream, so the player stays two pieces behind live and reconnects when needed. Short pauses still happen.
 
