@@ -301,8 +301,9 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
       slot.width = request.width;
       slot.height = request.height;
       slot.tracker.update(event.candidates ?? event.detections ?? [], request.mediaTime, request.width, request.height);
-      // Hold the picture just long enough for detection to reach it.
-      slot.view.aim((now - request.at) / 1000 + interval * .6 + .08);
+      // Hold the picture until the next sighting is usually known, so boxes are
+      // drawn between two sightings and not guessed.
+      slot.view.aim((now - request.at) / 1000 + interval * 1.15 + .08);
       slot.sample = { at: request.at, mediaTime: request.mediaTime, tracks: slot.sample?.tracks ?? [],
         classes: slot.sample?.classes ?? {}, fastestKmh: slot.sample?.fastestKmh ?? null,
         detections: event.detectionCount, ms: event.inferenceMs, hz: interval ? 1 / interval : 0 };

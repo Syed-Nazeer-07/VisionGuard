@@ -22,7 +22,7 @@ export class DelayedView {
   }
 
   /** Move the delay towards what the detector currently needs. */
-  aim(seconds: number, longest = 1.6) {
+  aim(seconds: number, longest = 1.8) {
     if (!Number.isFinite(seconds)) return;
     const target = Math.max(.25, Math.min(longest, seconds));
     // Small steps: a sudden change would look like a skip.

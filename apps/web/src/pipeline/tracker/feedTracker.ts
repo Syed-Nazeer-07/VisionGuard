@@ -7,7 +7,7 @@ import { RoadScale } from './roadScale';
  * One tracker per video feed. It alone owns every vehicle's identity, box,
  * type and speed. Detections arrive at their own media time; boxesAt() answers
  * for any display time by interpolating between sightings, or by carrying the
- * last motion forward when the detector has not seen the vehicle for a moment.
+ * last motion forward for a fraction of a second.
  */
 
 type Key = { t: number; x: number; y: number; w: number; h: number };
@@ -34,6 +34,10 @@ type Track = {
 };
 
 const HISTORY_SEC = 4;
+// How long a box is drawn past its last sighting. A guess that runs longer has
+// usually slid off its vehicle, above all at night. The track itself is kept, so
+// the vehicle has the same identity when it is seen again.
+const HOLD_SEC = .4;
 // Dark or distant vehicles often score just under the normal threshold. One may
 // start a hidden track, which is shown only if it is seen three times and moves.
 const WEAK_START = .28;
@@ -286,16 +290,9 @@ export class FeedTracker {
       if (!track.confirmed || time < track.keys[0].t - .12) continue;
       const last = track.keys[track.keys.length - 1];
       let box: Key;
-      let predicted = false;
       if (time >= last.t) {
-        const ahead = time - last.t;
-        const departed = this.gone.includes(track);
-        // Once dropped, only a vehicle heading out of frame keeps moving.
-        const exiting = insideShare({ ...last, x: last.x + track.vx, y: last.y + track.vy }, this.width, this.height) <
-          insideShare(last, this.width, this.height) - .02;
-        if (ahead > (departed ? (exiting ? this.coast(track) : .3) : this.coast(track))) continue;
+        if (time - last.t > HOLD_SEC) continue;
         box = this.predict(track, time);
-        predicted = ahead > Math.max(.6, this.interval * 1.8);
       } else {
         let i = track.keys.length - 1;
         while (i > 0 && track.keys[i - 1].t > time) i--;
@@ -304,16 +301,16 @@ export class FeedTracker {
         box = { t: time, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f,
           w: a.w + (b.w - a.w) * f, h: a.h + (b.h - a.h) * f };
       }
-      // A guessed box mostly outside the picture is a vehicle that has left.
-      if (insideShare(box, this.width, this.height) < (predicted ? .6 : .2)) continue;
+      // A carried box mostly outside the picture is a vehicle that has left.
+      if (insideShare(box, this.width, this.height) < (time > last.t + .2 ? .6 : .2)) continue;
       const left = Math.max(0, box.x - box.w / 2), right = Math.min(this.width, box.x + box.w / 2);
       const top = Math.max(0, box.y - box.h / 2), bottom = Math.min(this.height, box.y + box.h / 2);
       result.push({
         id: track.id, className: className(track), confidence: track.confidence,
         x: (left + right) / 2, y: (top + bottom) / 2, w: right - left, h: bottom - top,
         vx: track.vx, vy: track.vy, motionPxPerSec: Math.hypot(track.vx, track.vy),
-        associationConfirmed: true, isPredicted: predicted, lastDetectedAt: track.seen,
-        speedKmh: predicted ? null : track.speed
+        associationConfirmed: true, isPredicted: false, lastDetectedAt: track.seen,
+        speedKmh: track.speed
       });
     }
     return result;

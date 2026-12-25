@@ -26,6 +26,15 @@ describe('feed tracker', () => {
     expect(boxes[0].x).toBeCloseTo(290, -1);
   });
 
+  it('stops drawing a guessed box soon after the last sighting, and keeps the identity', () => {
+    const tracker = new FeedTracker();
+    run(tracker, 8, i => 100 + i * 20);
+    expect(tracker.boxesAt(1.7)).toHaveLength(1);
+    expect(tracker.boxesAt(2.0)).toHaveLength(0);
+    tracker.update([car(300)], 2.0, 1280, 720);
+    expect(tracker.boxesAt(2.0).map(box => box.id)).toEqual([1]);
+  });
+
   it('never shows a single weak flash, and lets weak boxes only sustain a vehicle', () => {
     const tracker = new FeedTracker();
     tracker.update([car(100, 200, .5)], 0, 1280, 720);
