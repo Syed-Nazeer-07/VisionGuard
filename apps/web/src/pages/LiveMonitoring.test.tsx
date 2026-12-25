@@ -77,7 +77,7 @@ describe('live monitoring dashboard', () => {
       click('Start all feeds');
       expect(host.querySelectorAll('[data-enabled="true"]')).toHaveLength(4);
       expect(mocks.workers).toHaveLength(2);
-      expect(host.querySelectorAll('button[aria-label="Speed calibration"]')).toHaveLength(4);
+      expect(host.querySelectorAll('button[aria-label="Speed calibration"]')).toHaveLength(0);
       expect(host.textContent).not.toContain('Calibrate speed');
     } finally { act(() => root.unmount()); host.remove(); }
   });

@@ -3,11 +3,12 @@ import {
   decodeTrafficVehicles, isPrimaryVehicle, matchesYoloTensor, trafficLetterbox,
   YOLO_INPUT_SHAPE, YOLO_INPUT_SIZE, YOLO_OUTPUT_SHAPE
 } from '../pipeline/detector/liveVehicles';
-import { chooseTrafficDetail, fuseTrafficDetail, reviewCrops, type DetailCrop } from '../pipeline/detector/trafficDetail';
+import { sweepCrop, fuseTrafficDetail, reviewCrops, type DetailCrop } from '../pipeline/detector/trafficDetail';
 import { TrafficTrackingChannels } from './trafficTrackingChannels';
 import { disposeInferenceResources } from '../services/inferenceResources';
 import type { DetectorEvent, DetectorFrame, DetectorRequest } from '../pipeline/worker/detectorProtocol';
 import { openTrafficSession } from './trafficInferenceSession';
+const detailTurns = new Map<number | undefined, number>();
 
 let runtime: Awaited<ReturnType<typeof openTrafficSession>> | null = null;
 let initializing = false;
@@ -122,7 +123,12 @@ async function handleFrame(message: DetectorFrame) {
     let candidates = decodeTrafficVehicles(result.data, processed.transform, !message.preview || !!message.tiled, scene);
     // A second pass is opt-in, or opportunistic on a fast GPU. Both passes
     // use the very same captured bitmap, preventing cross-time fusion.
-    const crop = !message.preview && message.detail ? chooseTrafficDetail(candidates,message.sourceWidth,message.sourceHeight) : null;
+    let crop = null;
+    if (!message.preview && message.detail) {
+      const turn = detailTurns.get(message.streamId) ?? 0;
+      detailTurns.set(message.streamId, turn + 1);
+      crop = sweepCrop(message.sourceWidth, message.sourceHeight, turn);
+    }
     const crops = message.preview && message.tiled ? reviewCrops(message.sourceWidth, message.sourceHeight) : crop ? [crop] : [];
     for (const crop of crops) {
       if (!tracking.isCurrent(message.streamId, channel)) break;
@@ -165,7 +171,7 @@ async function handleFrame(message: DetectorFrame) {
     send({
       type: 'result', requestId: message.requestId, generation: message.generation,
       mediaTime: message.mediaTime, tracks,
-      detectionCount: boxes.length,
+      detectionCount: boxes.length, candidates,
       ...(message.diagnostics ? { detections: boxes } : {}),
       provider, preprocessMs, modelRunMs, postprocessMs: Math.max(0, performance.now() - postprocessStarted - Math.max(0, modelRunMs - (postprocessStarted - modelStarted))),
       inferenceMs: performance.now() - start

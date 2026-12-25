@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import { FeedTracker } from './feedTracker';
+
+const car = (x: number, y = 200, prob = .8, w = 60, h = 40) =>
+  ({ x, y, w, h, prob, classId: 2, className: 'car' });
+const run = (tracker: FeedTracker, frames: number, x: (i: number) => number, seen: (i: number) => boolean = () => true) => {
+  for (let i = 0; i < frames; i++) tracker.update(seen(i) ? [car(x(i))] : [], i * .2, 1280, 720);
+};
+
+describe('feed tracker', () => {
+  it('keeps one identity and fills the gap between sightings smoothly', () => {
+    const tracker = new FeedTracker();
+    run(tracker, 10, i => 100 + i * 20);
+    const [a] = tracker.boxesAt(1.0), [b] = tracker.boxesAt(1.1);
+    expect(a.id).toBe(b.id);
+    expect(b.x).toBeGreaterThan(a.x);
+    expect(b.x - a.x).toBeCloseTo(10, 0);
+  });
+
+  it('keeps the box on a moving vehicle the detector misses for a moment', () => {
+    const tracker = new FeedTracker();
+    run(tracker, 12, i => 100 + i * 20, i => i < 8 || i > 10);
+    const boxes = tracker.boxesAt(1.9);
+    expect(boxes).toHaveLength(1);
+    expect(boxes[0].id).toBe(1);
+    expect(boxes[0].x).toBeCloseTo(290, -1);
+  });
+
+  it('never shows a single weak flash, and lets weak boxes only sustain a vehicle', () => {
+    const tracker = new FeedTracker();
+    tracker.update([car(100, 200, .5)], 0, 1280, 720);
+    tracker.update([], .2, 1280, 720);
+    tracker.update([car(600, 400, .25)], .4, 1280, 720);
+    tracker.update([car(602, 400, .25)], .6, 1280, 720);
+    expect(tracker.boxesAt(.6)).toHaveLength(0);
+    tracker.update([car(300)], .8, 1280, 720);
+    tracker.update([car(310)], 1, 1280, 720);
+    tracker.update([car(320, 200, .25)], 1.2, 1280, 720);
+    expect(tracker.boxesAt(1.2)).toHaveLength(1);
+  });
+
+  it('does not let box size pulse when one detection is much larger', () => {
+    const tracker = new FeedTracker();
+    run(tracker, 6, () => 400);
+    tracker.update([car(400, 200, .8, 100, 70)], 1.2, 1280, 720);
+    expect(tracker.boxesAt(1.2)[0].w).toBeLessThan(75);
+  });
+
+  it('follows a vehicle out of the frame and then drops it', () => {
+    const tracker = new FeedTracker();
+    run(tracker, 10, i => 1100 + i * 20, i => i < 8);
+    expect(tracker.boxesAt(1.6)).toHaveLength(1);
+    for (let i = 10; i < 30; i++) tracker.update([], i * .2, 1280, 720);
+    expect(tracker.boxesAt(5.8)).toHaveLength(0);
+  });
+
+  it('keeps identities apart when two vehicles cross in opposite directions', () => {
+    const tracker = new FeedTracker();
+    for (let i = 0; i < 12; i++)
+      tracker.update([car(200 + i * 30, 200), car(530 - i * 30, 230)], i * .2, 1280, 720);
+    const boxes = tracker.boxesAt(2.2).sort((a, b) => a.id - b.id);
+    expect(boxes.map(box => box.id)).toEqual([1, 2]);
+    expect(boxes[0].x).toBeGreaterThan(boxes[1].x);
+  });
+
+  it('ignores a still object that only now and then looks like a car, but boxes a parked car', () => {
+    const tracker = new FeedTracker();
+    // A road sign: mostly faint, with a moderately confident sighting now and then.
+    [.3, .5, .3, .5, .3].forEach((prob, i) => tracker.update([car(300, 160, prob)], i * .2, 1280, 720));
+    expect(tracker.boxesAt(.8)).toHaveLength(0);
+    const parked = new FeedTracker();
+    [.5, .5, .5].forEach((prob, i) => parked.update([car(300, 160, prob)], i * .2, 1280, 720));
+    expect(parked.boxesAt(.4)).toHaveLength(1);
+  });
+
+  it('boxes a hundred vehicles when the detector reports them', () => {
+    const tracker = new FeedTracker();
+    const many = Array.from({ length: 100 }, (_, i) => car(40 + (i % 20) * 90, 60 + Math.floor(i / 20) * 120));
+    tracker.update(many, 0, 1920, 720);
+    tracker.update(many, .2, 1920, 720);
+    expect(tracker.boxesAt(.2)).toHaveLength(100);
+  });
+
+  it('reports a speed for moving traffic without any setup, and zero when parked', () => {
+    const tracker = new FeedTracker();
+    for (let i = 0; i < 20; i++) tracker.update([car(100 + i * 20, 200), car(600, 500)], i * .2, 1280, 720);
+    const boxes = tracker.boxesAt(3.8).sort((a, b) => a.id - b.id);
+    // 100 px/s where a 60 px car is about 4.5 m long across the frame.
+    expect(boxes[0].speedKmh).toBeGreaterThan(15);
+    expect(boxes[0].speedKmh).toBeLessThan(40);
+    expect(boxes[1].speedKmh).toBe(0);
+  });
+
+  it('gives one steady speed to a car driving away from the camera', () => {
+    // Flat road, camera 6 m up, horizon at y=200: a car 4.5 m ahead-on is
+    // 1.85 m wide and its wheels sit at y = horizon + f * height / distance.
+    const f = 1280, tracker = new FeedTracker(), speeds: number[] = [];
+    const at = (z: number, x: number) => {
+      const ppm = f / z, w = 1.85 * ppm, h = 1.5 * ppm, bottom = 200 + 6 * ppm;
+      return car(640 + x * ppm, bottom - h / 2, .8, w, h);
+    };
+    for (let i = 0; i < 40; i++) {
+      tracker.update([at(20 + i * 2, -3), at(30 + i * 2, 3)], i * .2, 1280, 720);
+      const first = tracker.boxesAt(i * .2).find(box => box.id === 1);
+      if (i > 12 && first?.speedKmh != null) speeds.push(first.speedKmh);
+    }
+    // 10 m/s is 36 km/h, near and far.
+    expect(speeds.length).toBeGreaterThan(20);
+    expect(Math.min(...speeds)).toBeGreaterThan(30);
+    expect(Math.max(...speeds)).toBeLessThan(45);
+  });
+
+  it('picks up a fast vehicle when the detector only looks once a second', () => {
+    const tracker = new FeedTracker();
+    for (let i = 0; i < 4; i++) tracker.update([car(100 + i * 190, 200, .5)], i * .8, 1280, 720);
+    expect(tracker.boxesAt(2.4)).toMatchObject([{ id: 1 }]);
+  });
+
+  it('shows a weak vehicle only once it has moved over three sightings', () => {
+    const tracker = new FeedTracker();
+    for (let i = 0; i < 6; i++) tracker.update([car(100 + i * 25, 200, .35), car(600, 400, .35)], i * .2, 1280, 720);
+    expect(tracker.boxesAt(1).map(box => box.y)).toEqual([200]);
+  });
+
+  it('confirms a distant vehicle that only every other detail pass can see', () => {
+    const tracker = new FeedTracker();
+    for (let i = 0; i < 7; i++) tracker.update(i % 6 === 0 ? [car(500, 200, .5, 24, 18)] : [], i * .2, 1280, 720);
+    expect(tracker.boxesAt(1.2)).toHaveLength(1);
+  });
+});

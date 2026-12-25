@@ -165,15 +165,15 @@ export default function Settings() {
                 Original video files are retained on this device only when you choose that option in Live Analysis.
                 Backblaze B2 upload is a separate, explicit action.
               </p>
-              <Link to="/app/analyze" className="mt-3 inline-flex text-xs font-semibold text-[#bd5035] hover:underline">
+              <Link to="/app/analyze" className="mt-3 inline-flex vg-text-link">
                 Open video storage controls
               </Link>
             </div>
           </>}
           {section==='about' && <div className="space-y-5 text-sm text-slate-600">
-            <h3 className="font-semibold text-slate-900">VisionGuard · Browser-first analysis</h3>
-            <p>Vehicle detection uses YOLO11s through ONNX Runtime Web. Image-derived speeds are uncalibrated estimates, not enforcement measurements.</p>
-            <p>Camera and browser-tab permissions are requested only when you select the corresponding source. Use your browser's site controls to revoke access.</p>
+            <h3 className="font-semibold text-slate-900">About VisionGuard</h3>
+            <p>Vehicles are detected in your browser. Speeds are uncalibrated estimates and are not proof of an offence.</p>
+            <p>Camera and tab access is asked for only when you choose that source.</p>
             <a className="vg-secondary" href="https://github.com/Syed-Nazeer-07/VisionGuard" target="_blank" rel="noopener noreferrer">Project documentation and support</a>
           </div>}
           {section==='security' && <>
@@ -185,7 +185,7 @@ export default function Settings() {
               hint="Use at least 8 characters."/>
             <AuthField id="settings-confirm-password" label="Confirm password" type="password" icon={LockKeyhole}
               value={confirmPassword} autoComplete="new-password" onChange={event => setConfirmPassword(event.target.value)}/>
-            <Link to="/forgot-password" className="text-xs font-semibold text-[#bd5035] hover:underline">
+            <Link to="/forgot-password" className="vg-text-link">
               Use email password recovery instead
             </Link>
           </>}

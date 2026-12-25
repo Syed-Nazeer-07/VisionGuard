@@ -1,0 +1,79 @@
+/* Layout for the merged workspace. Loaded last by AppLayout. */
+.vg-shell .vg-side-menu { display:flex; flex-direction:column; gap:4px; scrollbar-width:none; }
+.vg-shell .vg-side-menu::-webkit-scrollbar { display:none; }
+.vg-shell .vg-nav-row { position:relative; display:flex; }
+.vg-shell .vg-nav-row > a { flex:1; min-width:0; }
+.vg-shell .vg-nav-stop { position:absolute; right:8px; top:50%; translate:0 -50%; width:26px; height:26px; display:grid; place-items:center; border-radius:7px; color:inherit; border:1px solid #ffffff2e; }
+.vg-shell .vg-nav-stop:hover { background:#ffffff1f; }
+.vg-shell .vg-side-tools { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+.vg-shell .vg-side-tools .vg-side-theme { padding:0; flex:1; justify-content:flex-start; }
+.vg-shell .vg-side-tools .vg-side-toggle { width:38px; height:38px; padding:0; justify-content:center; flex:none; }
+.vg-shell .vg-side-tools-compact { flex-direction:column; }
+
+.vg-hub-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; max-width:1400px; margin:auto; padding:clamp(16px,2.4vw,28px) clamp(14px,2.4vw,28px) 0; }
+.vg-shell .vg-hub-bar h1 { margin:0; font-size:clamp(24px,2.3vw,30px); font-weight:650; letter-spacing:-.03em; color:var(--vg-text); }
+.vg-tabs { display:inline-flex; gap:2px; padding:3px; border:1px solid var(--vg-border); border-radius:10px; background:var(--vg-surface); }
+.vg-shell .vg-tabs button { min-height:32px; padding:4px 14px; border-radius:7px; font-size:13px; font-weight:600; color:var(--vg-subtext); }
+.vg-shell .vg-tabs button:hover { color:var(--vg-text); }
+.vg-shell .vg-tabs button[aria-pressed="true"] { background:var(--vg-action); color:var(--vg-action-text); }
+.vg-embedded { margin-top:20px; display:grid; gap:12px; }
+.vg-embedded .vg-page-header { margin-bottom:0; }
+.vg-embedded .vg-page-header h2 { font-size:18px; font-weight:650; color:var(--vg-text); }
+.vg-text-link { color:var(--vg-link); font-size:12px; font-weight:600; }
+.vg-text-link:hover { text-decoration:underline; }
+
+/* Live monitoring: all four views on one screen. */
+.vg-shell .vg-monitor { max-width:none; }
+.vg-shell .vg-monitor-head, .vg-shell .vg-monitor-grid, .vg-shell .vg-monitor-disclaimer { width:100%; max-width:max(640px, calc((100dvh - 250px) * 32 / 9)); margin-inline:auto; }
+.vg-shell .vg-monitor-grid { gap:12px; }
+.vg-shell .vg-monitor-head { margin-bottom:12px; }
+.vg-shell .vg-monitor-disclaimer { margin-top:12px; }
+
+/* Live analysis: the player, one tool row and what is on screen. */
+.vg-analysis-tools { display:flex; flex-wrap:wrap; align-items:center; gap:14px; font-size:13px; color:var(--vg-text); }
+.vg-switch { display:inline-flex; align-items:center; gap:6px; min-height:36px; cursor:pointer; font-weight:600; }
+.vg-switch input { accent-color:var(--vg-success); }
+.vg-shell .vg-analyze-page { max-width:none; }
+.vg-shell .vg-analyze-page .vg-analysis-grid { display:grid; grid-template-columns:minmax(0,1fr) 260px; gap:12px; align-items:start; }
+.vg-shell .vg-analyze-page .vg-live-telemetry { display:flex; flex-direction:column; min-height:0; max-height:max(360px, calc(100dvh - 190px)); overflow:hidden; }
+.vg-vehicle-total { display:flex; align-items:baseline; justify-content:space-between; padding:12px 14px 4px; }
+.vg-shell .vg-vehicle-total h2 { font-size:13px; font-weight:600; color:var(--vg-subtext); }
+.vg-vehicle-total strong { font-size:40px; line-height:1; font-weight:700; letter-spacing:-.04em; font-variant-numeric:tabular-nums; color:var(--vg-text); }
+.vg-type-counts { display:grid; grid-template-columns:1fr 1fr; gap:1px; margin:8px 0 0; background:var(--vg-border); border-block:1px solid var(--vg-border); }
+.vg-type-counts > div { display:flex; justify-content:space-between; gap:8px; padding:8px 14px; background:var(--vg-surface); font-size:12px; text-transform:capitalize; color:var(--vg-subtext); }
+.vg-type-counts dd { font-weight:700; color:var(--vg-text); font-variant-numeric:tabular-nums; }
+.vg-vehicle-list { flex:1; min-height:80px; overflow:auto; margin:0; padding:4px 0; font-size:12px; color:var(--vg-text); }
+.vg-vehicle-list li { display:grid; grid-template-columns:44px 1fr auto; gap:8px; padding:5px 14px; text-transform:capitalize; font-variant-numeric:tabular-nums; }
+.vg-vehicle-list li span:first-child { color:var(--vg-subtext); }
+.vg-vehicle-list li strong { font-weight:600; text-transform:none; }
+.vg-vehicle-list .vg-vehicle-none { display:block; text-transform:none; color:var(--vg-subtext); }
+@media (max-width:1099px) {
+  .vg-shell .vg-analyze-page .vg-analysis-grid { grid-template-columns:minmax(0,1fr); }
+  .vg-shell .vg-analyze-page .vg-live-telemetry { max-height:420px; }
+}
+
+.vg-model-select { min-height:32px; margin-left:6px; padding:0 8px; border:1px solid var(--vg-border); border-radius:8px; background:var(--vg-surface); color:var(--vg-text); font:inherit; }
+
+/* Admin pages: sentence case and quiet table heads. */
+.vg-shell :is(.vg-users-page,.vg-audit-page) .uppercase { text-transform:none; letter-spacing:0; }
+.vg-shell :is(.vg-users-page,.vg-audit-page) thead { background:var(--vg-surface); color:var(--vg-subtext); }
+.vg-role-badge { display:inline-flex; padding:2px 8px; border:1px solid var(--vg-border); border-radius:6px; font-size:11px; font-weight:600; color:var(--vg-text); }
+.vg-shell .vg-model-select { width:auto; }
+
+@media (max-width:640px) {
+  .vg-shell .vg-analyze-page header:has(.vg-analysis-tools) { flex-wrap:wrap; }
+  .vg-shell .vg-analyze-page h1 { white-space:nowrap; }
+  .vg-shell .vg-analyze-page .vg-analysis-tools { width:100%; }
+}
+
+/* Every tab fits the sidebar without its own scrollbar. */
+.vg-shell .vg-side-group { margin-bottom:12px; }
+.vg-shell .vg-side-group-label { margin-bottom:4px; }
+.vg-shell .vg-side-menu .vg-side-nav-item { min-height:38px; }
+.vg-shell .vg-side-settings { display:flex; align-items:center; gap:12px; min-height:38px; margin-bottom:6px; }
+@media (max-height:780px) {
+  .vg-shell .vg-side-menu { padding-top:8px; padding-bottom:8px; }
+  .vg-shell .vg-side-group { margin-bottom:6px; }
+  .vg-shell .vg-side-menu .vg-side-nav-item, .vg-shell .vg-side-settings { min-height:32px; height:32px; }
+  .vg-shell .vg-side-group-label { margin-bottom:0; }
+}

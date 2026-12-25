@@ -29,6 +29,7 @@ export function Landing() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [active, setActive] = useState('');
   const [scrolled, setScrolled] = useState(false);
+  const [overHero, setOverHero] = useState(true);
   const menuRef = useRef<HTMLButtonElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -41,6 +42,9 @@ export function Landing() {
       const reached = sections.filter(item => (document.getElementById(item.id)?.getBoundingClientRect().top ?? Infinity) <= marker);
       setActive(reached.at(-1)?.id ?? '');
       setScrolled(window.scrollY > 12);
+      const road = rootRef.current?.querySelector('.vgn-highway')?.getBoundingClientRect();
+      // Before layout there is nothing to measure; the page starts on the road.
+      setOverHero(!road?.height || road.bottom > (headerRef.current?.getBoundingClientRect().height ?? 68));
     };
     const schedule = () => { if (!frame) frame = window.requestAnimationFrame(update); };
     update();
@@ -82,7 +86,7 @@ export function Landing() {
 
   return <div ref={rootRef} className="vgn">
     <a href="#main" className="vgn-skip">Skip to content</a>
-    <header ref={headerRef} className="vgn-header" data-scrolled={scrolled}>
+    <header ref={headerRef} className="vgn-header" data-scrolled={scrolled} data-over-hero={overHero && !mobileOpen}>
       <nav className="vgn-shell vgn-nav" aria-label="Primary navigation">
         <Brand/>
         <div className="vgn-nav-links">{sectionLinks}</div>

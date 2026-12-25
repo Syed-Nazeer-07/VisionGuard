@@ -69,18 +69,18 @@ export function Config() {
   return (
     <div className="vg-page vg-configuration">
       <header className="vg-page-header">
-        <div><div className="vg-product-eyebrow">Administration / Policy</div><h1>System configuration</h1><p>Review the active detector and manage archived evidence retention.</p></div>
+        <div><h1>System configuration</h1><p>Detector and evidence retention.</p></div>
       </header>
       <div className="vg-config-grid">
         <section className="vg-panel">
           <div className="vg-section-head"><h2><Cpu size={17} aria-hidden="true"/> Browser detector</h2></div>
           <dl className="vg-config-facts">
-            <div><dt>Model</dt><dd>YOLO11s ONNX</dd></div>
+            <div><dt>Model</dt><dd>YOLO11s ONNX (YOLO11n on devices without graphics acceleration, when hosted)</dd></div>
             <div><dt>Execution</dt><dd>WebGPU with WASM fallback</dd></div>
             <div><dt>Inference input</dt><dd>640 × 640 RGB</dd></div>
             <div><dt>Source processing</dt><dd>On this device</dd></div>
           </dl>
-          <p className="vg-config-note">Confidence thresholds, association, and processing cadence are set by the browser pipeline. Review candidates use uncalibrated optical estimates and require human review.</p>
+          <p className="vg-config-note">Review flags are estimates and need a person to check them.</p>
         </section>
         <section className="vg-panel">
           <div className="vg-section-head"><h2><HardDrive size={17} aria-hidden="true"/> Evidence retention</h2></div>

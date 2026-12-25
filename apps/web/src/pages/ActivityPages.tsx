@@ -34,7 +34,7 @@ function Stat({ label, number, note }: { label: string; number: number | null; n
 
 function VehicleBreakdown({ data }: { data: { name: string; count: number }[] }) {
   const total = data.reduce((sum, item) => sum + item.count, 0);
-  return <ul className="vg-class-breakdown" aria-label="Repeated tracks by vehicle class">
+  return <ul className="vg-class-breakdown" aria-label="Vehicles by type">
     {data.map(({ name, count }) => <li key={name}>
       <span>{name}</span><strong>{fmt(count)}</strong><small>{Math.round(count / total * 100)}%</small>
       <i aria-hidden="true"><span style={{ width: count / total * 100 + '%' }}/></i>
@@ -57,7 +57,7 @@ function RecentRuns({ records, loaded }: { records: AnalysisRecord[]; loaded: bo
           </div>
           <div className="text-right">
             <div className="vg-run-count tabular-nums">{fmt(countRepeatedTracks(run))}</div>
-            <div className="text-[11px] text-slate-500">repeated tracks</div>
+            <div className="text-[11px] text-slate-500">vehicles</div>
           </div>
         </div>)}
       </div>}
@@ -90,9 +90,9 @@ export function ActivityDashboard() {
     {error && <p role="alert" className="vg-activity-alert">{error}</p>}
     <div className="vg-metric-grid grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <Stat label="Saved sessions" number={loaded ? stats.runs : null} note="Recordings and live sources"/>
-      <Stat label="Repeated vehicle tracks" number={loaded ? stats.vehicles : null}
-        note={loaded ? fmt(stats.transientTrackCandidates) + ' other track rows excluded' : 'Observed on multiple frames'}/>
-      <Stat label="Inference frames" number={loaded ? stats.analyzedFrames : null} note="Frames analyzed by the detector"/>
+      <Stat label="Vehicles seen" number={loaded ? stats.vehicles : null}
+        note="Seen on several frames"/>
+      <Stat label="Frames analyzed" number={loaded ? stats.analyzedFrames : null} note="Checked by the detector"/>
       <Stat label="Needs review" number={loaded ? stats.pendingReviews : null} note={loaded ? fmt(stats.violations) + ' total review flags' : 'Pending human review'}/>
     </div>
     <div className="vg-activity-grid">
@@ -109,10 +109,10 @@ export function ActivityDashboard() {
       <section className="vg-panel overflow-hidden">
         <div className="vg-section-head"><h2>Vehicle classes</h2><Link to="/app/analytics">View analytics</Link></div>
         {loaded && classes.length ? <VehicleBreakdown data={classes}/> :
-          <p className="vg-empty-row">{loaded ? 'No repeated tracks to chart.' : 'Loading vehicle classes…'}</p>}
+          <p className="vg-empty-row">{loaded ? 'No vehicles to chart yet.' : 'Loading vehicle classes…'}</p>}
       </section>
     </div>
-    <p className="vg-footnote">Repeated tracks meet duration and confidence rules. Tracking interruptions and replays can count a physical vehicle more than once.</p>
+    <p className="vg-footnote">A vehicle that leaves the picture and comes back is counted again.</p>
   </div>;
 }
 
@@ -172,9 +172,9 @@ export function ActivityAnalytics() {
     </header>
     {error && <p role="alert" className="vg-activity-alert">{error}</p>}
     <div className="vg-metric-grid mb-4 grid gap-3 sm:grid-cols-3">
-      <Stat label="Repeated tracks" number={loaded ? counts.vehicles : null} note="Tracks observed on multiple frames"/>
+      <Stat label="Vehicles seen" number={loaded ? counts.vehicles : null} note="Tracks observed on multiple frames"/>
       <Stat label="Peak simultaneous tracks" number={loaded ? counts.maximumVisible : null} note="Largest visible set in a detector frame"/>
-      <Stat label="Inference frames" number={loaded ? counts.analyzedFrames : null} note="Frames analyzed by the detector"/>
+      <Stat label="Frames analyzed" number={loaded ? counts.analyzedFrames : null} note="Frames analyzed by the detector"/>
     </div>
     <div className="vg-activity-grid vg-analytics-grid">
       <section className="vg-panel overflow-hidden">
@@ -182,14 +182,14 @@ export function ActivityAnalytics() {
         {loaded ? <SessionActivity records={filtered}/> : <p className="vg-empty-row" role="status">Loading activity…</p>}
       </section>
       <section className="vg-panel overflow-hidden">
-        <div className="vg-section-head"><div><h2>Classification breakdown</h2><p className="vg-section-subtitle">Repeated tracks by vehicle class</p></div></div>
+        <div className="vg-section-head"><div><h2>Classification breakdown</h2><p className="vg-section-subtitle">Vehicles by type</p></div></div>
         {loaded && byClass.length ? <VehicleBreakdown data={byClass}/> :
           <p className="vg-empty-row">{loaded ? 'No classification data for this period.' : 'Loading data…'}</p>}
       </section>
       <section className="vg-panel vg-session-comparison overflow-hidden">
         <div className="vg-section-head"><div><h2>Session comparison</h2><p className="vg-section-subtitle">{loaded ? fmt(filtered.length) + ' sessions' : 'Loading'}</p></div>
           <label className="vg-inline-filter">Sort by <select className="vg-field" value={order} onChange={event => setOrder(event.target.value as typeof order)}>
-            <option value="recent">Newest</option><option value="tracks">Most repeated tracks</option>
+            <option value="recent">Newest</option><option value="tracks">Most vehicles</option>
           </select></label>
         </div>
         {!loaded ? <p className="vg-empty-row" role="status">Loading sessions…</p> : comparison.length ?
@@ -197,13 +197,13 @@ export function ActivityAnalytics() {
             <div key={run.id} className="vg-data-row vg-comparison-row">
               <div><Link to={'/app/reports?session=' + encodeURIComponent(run.id)} title={run.sourceName}>{run.sourceName}</Link>
                 <small>{niceDate(run.createdAt)} · {analysisSource(run)}</small></div>
-              <span><strong>{fmt(tracks)}</strong> repeated tracks</span>
+              <span><strong>{fmt(tracks)}</strong> vehicles</span>
               <span><strong>{fmt(run.analyzedFrames)}</strong> inference frames</span>
               <span><strong>{fmt(run.violations.length)}</strong> flags</span>
             </div>}/> : <p className="vg-empty-row">No sessions match this period.</p>}
       </section>
     </div>
-    <p className="vg-footnote">A track ID belongs to one session. Repeated track counts can include the same physical vehicle after a tracking interruption.</p>
+    <p className="vg-footnote">A vehicle that leaves the picture and comes back is counted again.</p>
   </div>;
 }
 
@@ -323,7 +323,7 @@ function AccountVideoLibrary() {
             <strong>{normalizedSearch || sourceFilter !== 'all' ? 'No matching sessions.' : 'No saved sessions yet.'}</strong>
             {normalizedSearch || sourceFilter !== 'all' ? 'Change the search or source filter.' : 'Your analysis history will appear after processing footage.'}
           </div> : <>
-          <div className="vg-history-row vg-history-labels" aria-hidden="true"><span>Source / date</span><span>Repeated tracks</span><span>Review flags</span><span>Original / actions</span></div>
+          <div className="vg-history-row vg-history-labels" aria-hidden="true"><span>Source / date</span><span>Vehicles</span><span>Review flags</span><span>Original / actions</span></div>
           <PaginatedRows items={visibleSessions} itemLabel="analysis sessions" resetKey={normalizedSearch + sourceFilter + order}
             className="vg-history-sessions" renderRow={run => {
               const local = localVideo?.runId === run.id;
@@ -334,7 +334,7 @@ function AccountVideoLibrary() {
                 [local && 'On this device', cloud && originalStatus(cloud)].filter(Boolean).join(' · ') || 'No linked original';
               return <div key={run.id} className="vg-history-row">
                 <div><strong>{run.sourceName}</strong><small>{niceDate(run.createdAt)} · {analysisSource(run)}</small></div>
-                <div><strong>{fmt(countRepeatedTracks(run))}</strong><small className="sm:hidden">Repeated tracks</small></div>
+                <div><strong>{fmt(countRepeatedTracks(run))}</strong><small className="sm:hidden">Vehicles</small></div>
                 <div><strong>{fmt(run.violations.length)}</strong><small className="sm:hidden">Review flags</small></div>
                 <div><small>{status}</small><div className="vg-history-links">
                   <Link to={'/app/reports?session=' + encodeURIComponent(run.id)}>Report</Link>

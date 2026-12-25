@@ -5,15 +5,11 @@ video files, permission-granted device cameras, and user-approved browser
 tab video. There is **no automated YouTube URL extraction**, Puppeteer
 service or automatic source recording. Public cameras are in [Live monitoring](LIVE_MONITORING.md).
 
-## Playback and inspection
+## Playback and boxes
 
-The video uses its original aspect ratio. Fullscreen **Fill** enlarges both the video and the tracking canvas around the same center. **Fit** restores the full frame. Calibration always uses the original image. The player supports Space or K to toggle playback, M to mute, F for fullscreen and the arrow keys for seeking.
+The video keeps its original aspect ratio. Fullscreen **Fill** enlarges both the video and the box canvas around the same center; **Fit** restores the full frame. Space or K toggles playback, M mutes, F enters fullscreen and the arrow keys seek.
 
-Boxes appear without labels by default. Hover over a box to see its details or enable **Labels** and optionally **Track IDs** in the **Analysis settings** menu next to the page title. Dashed positions during playback are brief predictions. Neither predictions nor isolated frame inspections count as new observations.
-
-Select **Inspect** on a recording to pause and analyze that frame. The local worker processes the whole frame and four overlapping crops on sufficiently large images. Seek while paused to inspect another frame. The last 120 results are cached in memory for the current source. Continuing playback resumes the normal tracking pipeline. Inspect mode incurs additional latency and can introduce false positives. No full-video background scan is performed.
-
-For opt-in quality traces the browser records the detector and optical timestamps, worker and display IDs, class evidence and the pipeline stage at which a previously displayed ID is missing. Human reviewers must still label physical exits. See [tracking checks](TRACKING_CHECKS.md).
+Boxes and labels are switched with **Boxes** and **Labels** above the player. The panel beside it lists the vehicles on screen by type, with estimated speeds. During playback the picture is shown a fraction of a second late so that boxes match it. Single-frame **Inspect** and diagnostics appear only with `?quality=1`.
 
 ## YouTube and browser tab analysis
 

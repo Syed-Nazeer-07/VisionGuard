@@ -40,3 +40,8 @@
   }
   .vg-auth-header { margin-bottom:20px; }
 }
+.vg-auth-rules { display:flex; flex-wrap:wrap; gap:6px 16px; margin:-4px 0 0; padding:0; list-style:none; font-size:12px; color:var(--vg-subtext); }
+.vg-auth-rules li { display:inline-flex; align-items:center; gap:5px; transition:color .2s; }
+.vg-auth-rules li svg { opacity:.3; }
+.vg-auth-rules li[data-met="true"] { color:var(--vg-text); font-weight:650; }
+.vg-auth-rules li[data-met="true"] svg { opacity:1; }

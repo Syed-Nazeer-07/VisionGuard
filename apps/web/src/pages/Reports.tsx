@@ -96,7 +96,7 @@ function AccountReports({ ownerId }: { ownerId: string | null }) {
           {!records.length && <Link to="/app/analyze">Start an analysis</Link>}
         </div> : <dl className="vg-report-totals">
           <div><dt>Sessions</dt><dd>{totals.runs.toLocaleString()}</dd></div>
-          {(format !== 'incident') && <div><dt>Repeated tracks</dt><dd>{totals.vehicles.toLocaleString()}</dd></div>}
+          {(format !== 'incident') && <div><dt>Vehicles</dt><dd>{totals.vehicles.toLocaleString()}</dd></div>}
           {(format === 'detailed' || format === 'vehicle') && <div><dt>Stored observation rows</dt><dd>{(totals.vehicles + totals.transientTrackCandidates).toLocaleString()}</dd></div>}
           {(format !== 'vehicle') && <div><dt>Review flags</dt><dd>{totals.violations.toLocaleString()}</dd></div>}
         </dl>}

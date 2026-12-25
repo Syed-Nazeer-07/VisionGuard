@@ -1,9 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Activity, Grid2X2, BarChart3, Clock3, FileKey, FileText, FolderSearch,
-  LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen,
-  Settings, UserCog, Users, X
+  Activity, Grid2X2, BarChart3, Clock3, FileKey, FileText, FolderSearch, LayoutDashboard, LogOut, Menu,
+  PanelLeftClose, PanelLeftOpen, Settings, Square, UserCog, Users, X
 } from 'lucide-react';
 import { MONITOR_SOURCES } from '../../monitoring/sources';
 import { ThemeControl } from '../theme/ThemeControl';
@@ -15,6 +14,7 @@ import '../../styles/workspace-theme.css';
 import '../../styles/workspace-responsive.css';
 import '../../styles/product-experience.css';
 import '../../styles/appearance.css';
+import '../../styles/app.css';
 
 // Load the inference workspace only after requested, but preserve its state
 // once visited so playback and tab capture survive workspace navigation.
@@ -40,8 +40,8 @@ const ADMIN_NAV = [
   { label: 'System configuration', to: '/app/config', icon: UserCog, roles: ['Admin'] },
   { label: 'Audit log', to: '/app/audit', icon: FileKey, roles: ['Admin'] },
 ];
-
 type NavItem = (typeof PRIMARY_NAV)[number];
+
 const MODERN_PATHS = new Set(['/app', '/app/overview', '/app/analyze', '/app/monitor', '/app/videos',
   '/app/cases', '/app/analytics', '/app/reports', '/app/settings']);
 
@@ -149,28 +149,34 @@ export function AppLayout() {
     }
   }
 
+  const navItem = (item: NavItem) => {
+    const active = route === item.to;
+    const Icon = item.icon;
+    const monitoring = item.to === '/app/monitor' && monitorRunning;
+    return <div key={item.to} className="vg-nav-row">
+      <Link to={item.to} title={compactSidebar ? item.label : undefined}
+        aria-current={active ? 'page' : undefined}
+        aria-label={item.label}
+        onPointerEnter={item.to === '/app/monitor' ? warmCameraHosts : undefined}
+        onFocus={item.to === '/app/monitor' ? warmCameraHosts : undefined}
+        onClick={() => setMobileOpen(false)}
+        className={'vg-side-nav-item px-3 ' + (compactSidebar ? 'justify-center ' : '')}>
+        <Icon size={18} strokeWidth={active ? 2.15 : 1.8} className="shrink-0"/>
+        {!compactSidebar && <span className="truncate">{item.label}</span>}
+        {monitoring && <span title="Monitoring is active" className="vg-monitor-nav-dot" aria-label="Monitoring active"/>}
+      </Link>
+      {monitoring && !activeMonitor && <button type="button" className="vg-nav-stop"
+        aria-label="Stop background monitoring" title="Stop monitoring"
+        onClick={() => window.dispatchEvent(new Event('visionguard:stop-monitoring'))}><Square size={11}/></button>}
+    </div>;
+  };
+
   const menuGroup = (label: string, items: NavItem[]) => {
     const visible = items.filter(item => item.roles.includes(currentRole));
     if (!visible.length) return null;
-    return <section className="mb-5 vg-side-group">
-      {!compactSidebar && <div className="vg-side-group-label mb-2 px-3 uppercase">{label}</div>}
-      <div className="space-y-1">
-        {visible.map(item => {
-          const active = route === item.to;
-          const Icon = item.icon;
-          return <Link key={item.to} to={item.to} title={compactSidebar ? item.label : undefined}
-            aria-current={active ? 'page' : undefined}
-            aria-label={item.label}
-            onPointerEnter={item.to === '/app/monitor' ? warmCameraHosts : undefined}
-            onFocus={item.to === '/app/monitor' ? warmCameraHosts : undefined}
-            onClick={() => setMobileOpen(false)}
-            className={'vg-side-nav-item px-3 ' + (compactSidebar ? 'justify-center ' : '')}>
-            <Icon size={18} strokeWidth={active ? 2.15 : 1.8} className="shrink-0"/>
-            {!compactSidebar && <span className="truncate">{item.label}</span>}
-            {item.to === '/app/monitor' && monitorRunning && <span title="Monitoring is active" className="vg-monitor-nav-dot" aria-label="Monitoring active"/>}
-          </Link>;
-        })}
-      </div>
+    return <section className="vg-side-group">
+      {!compactSidebar && <div className="vg-side-group-label px-3 uppercase">{label}</div>}
+      {visible.map(navItem)}
     </section>;
   };
 
@@ -198,34 +204,26 @@ export function AppLayout() {
           onClick={() => setMobileOpen(false)}><X size={18}/></button>
       </div>
 
-      <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-6" aria-label="Workspace navigation">
+      <nav className="vg-side-menu min-h-0 flex-1 overflow-y-auto px-3 py-4" aria-label="Workspace navigation">
         {menuGroup('Workspace', PRIMARY_NAV)}
         {menuGroup('Insights', DATA_NAV)}
         {menuGroup('Administration', ADMIN_NAV)}
       </nav>
 
       <div className="vg-side-footer shrink-0 border-t p-3">
-        {!smallViewport && <button type="button" aria-label={compactSidebar ? 'Expand sidebar' : 'Collapse sidebar'}
-          title={compactSidebar ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!compactSidebar}
-          className={"vg-side-nav-item vg-side-toggle mb-2 flex h-10 w-full items-center gap-3 rounded-lg px-3 " + (compactSidebar ? "justify-center" : "")}
-          onClick={() => setCollapsed(value => !value)}>
-          {compactSidebar ? <PanelLeftOpen size={18} className="shrink-0"/> : <PanelLeftClose size={18} className="shrink-0"/>}
-          {!compactSidebar && <span>Collapse sidebar</span>}
-        </button>}
-        {monitorRunning && !activeMonitor && <div className="vg-cameras-running"><div>
-          <Link to="/app/monitor" aria-label="Return to live monitoring">{compactSidebar ? 'Grid' : 'Cameras'}</Link>
-          <button type="button" aria-label="Stop background monitoring" onClick={() => window.dispatchEvent(new Event('visionguard:stop-monitoring'))}>Stop</button>
-        </div></div>}
         {!smallViewport && tabSharing && !activeAnalyze && <div className="vg-side-capture">{captureStatus(compactSidebar)}</div>}
-        {!smallViewport && <div className={"vg-side-theme" + (compactSidebar ? " vg-side-theme-compact" : "")}>
-          {!compactSidebar && <span>Appearance</span>}<ThemeControl/>
+        {!smallViewport && <div className={"vg-side-tools" + (compactSidebar ? " vg-side-tools-compact" : "")}>
+          <div className={"vg-side-theme" + (compactSidebar ? " vg-side-theme-compact" : "")}><ThemeControl/></div>
+          <button type="button" aria-label={compactSidebar ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={compactSidebar ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!compactSidebar}
+            className="vg-side-nav-item vg-side-toggle" onClick={() => setCollapsed(value => !value)}>
+            {compactSidebar ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}
+          </button>
         </div>}
         <Link to="/app/settings" onClick={() => setMobileOpen(false)}
           aria-current={location.pathname === '/app/settings' ? 'page' : undefined}
-          aria-label="Settings"
-          title={compactSidebar ? 'Settings' : undefined}
-          className={'vg-side-nav-item vg-side-settings mb-2 flex h-10 items-center gap-3 rounded-lg px-3 ' +
-            (compactSidebar ? 'justify-center' : '')}>
+          aria-label="Settings" title={compactSidebar ? 'Settings' : undefined}
+          className={'vg-side-nav-item vg-side-settings px-3 ' + (compactSidebar ? 'justify-center' : '')}>
           <Settings size={18} strokeWidth={1.8} className="shrink-0"/>
           {!compactSidebar && <span>Settings</span>}
         </Link>
@@ -234,7 +232,6 @@ export function AppLayout() {
           <div className="vg-side-avatar h-8 w-8 shrink-0 rounded-full text-xs">{initial}</div>
           {!compactSidebar && <div className="min-w-0 flex-1">
             <div className="vg-side-account-name truncate text-xs font-semibold" title={displayName}>{displayName}</div>
-
           </div>}
           <button type="button" onClick={() => void signOut()} title="Sign out" aria-label="Sign out"
             className="vg-side-signout rounded-md p-1.5">

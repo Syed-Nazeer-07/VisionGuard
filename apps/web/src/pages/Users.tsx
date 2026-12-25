@@ -265,9 +265,6 @@ export function Users() {
         <div>
           <div className="vg-admin-heading flex items-center gap-2.5">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">User Management</h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-              Role-Based Access Control
-            </span>
           </div>
           <p className="text-sm text-slate-500 mt-1">
             Provision staff accounts, manage role assignments, and review security access permissions.
@@ -280,14 +277,14 @@ export function Users() {
             className="flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
           >
             <Shield className="w-3.5 h-3.5 text-slate-500" />
-            <span>Role Permissions Matrix</span>
+            <span>Roles</span>
           </button>
 
           <button 
             onClick={handleOpenCreate}
-            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer"
+            className="flex items-center gap-2 vg-primary px-3.5 py-2 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer"
           >
-            <Plus className="w-4 h-4" /> Provision New User
+            <Plus className="w-4 h-4" /> Add user
           </button>
         </div>
       </div>
@@ -440,13 +437,7 @@ export function Users() {
 
                       {/* Role Badge */}
                       <td className="px-5 py-3.5">
-                        <span className={cn(
-                          "inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider",
-                          u.role === 'Admin' ? "bg-indigo-100 text-indigo-800 border border-indigo-200" :
-                          u.role === 'Supervisor' ? "bg-purple-100 text-purple-800 border border-purple-200" :
-                          u.role === 'Operator' ? "bg-blue-100 text-blue-800 border border-blue-200" :
-                          "bg-slate-100 text-slate-700 border border-slate-200"
-                        )}>
+                        <span className="vg-role-badge">
                           {u.role || 'Viewer'}
                         </span>
                       </td>

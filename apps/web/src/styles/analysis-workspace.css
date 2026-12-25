@@ -58,18 +58,6 @@
 .vg-shell .vg-analyze-page .vg-storage-summary { min-height:42px; padding:6px 12px; gap:12px; }
 .vg-shell .vg-analyze-page .vg-storage-summary-lead { gap:7px; }
 .vg-shell .vg-analyze-page .vg-storage-summary-icon { width:20px; height:20px; background:none; }
-/* Keep the player useful when the desktop sidebar leaves little room. */
-@media(min-width:680px) and (max-width:1199px) {
-  .vg-shell .vg-analyze-page .vg-analysis-grid { grid-template-columns:minmax(0,1fr); }
-  .vg-shell .vg-analyze-page .vg-live-telemetry {
-    display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:stretch;
-  }
-  .vg-shell .vg-live-telemetry :is(.vg-section-head,.vg-live-performance) { grid-column:1/-1; }
-  .vg-shell .vg-live-telemetry .vg-live-classes {
-    grid-column:2; grid-row:2 / span 2; border-inline-start:1px solid var(--vg-border);
-  }
-  .vg-shell .vg-live-telemetry .vg-live-speed { grid-column:1; grid-row:3; }
-}
 @media(max-width:480px) {
   .vg-analysis-advanced > summary { font-size:0; gap:0; min-height:42px; padding:0 12px; }
   .vg-analysis-advanced summary svg:last-child { display:none; }

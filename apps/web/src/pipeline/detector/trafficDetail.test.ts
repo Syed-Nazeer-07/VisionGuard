@@ -1,12 +1,14 @@
 import {describe,it,expect} from 'vitest';
-import {chooseTrafficDetail,fuseTrafficDetail,reviewCrops} from './trafficDetail';
+import {sweepCrop,fuseTrafficDetail,reviewCrops} from './trafficDetail';
 import type {BoundingBox} from '../types';
 const car=(x:number,y:number,w=25,h=20,prob=.8):BoundingBox=>({x,y,w,h,prob,classId:2,className:'car'});
 describe('adaptive detail inference',()=>{
- it('focuses a cluster of distant candidates while retaining the full image',()=>{
-  const crop=chooseTrafficDetail([car(500,300),car(530,310),car(550,320),car(80,450,130,90)],960,540)!;
-  expect(crop.x).toBeLessThan(500);expect(crop.x+crop.width).toBeGreaterThan(550);
-  expect(chooseTrafficDetail([car(100,100,200,150)],960,540)).toBeNull();
+ it('alternates a closer look between the two sides of the far field',()=>{
+  const left=sweepCrop(1280,720,0)!,right=sweepCrop(1280,720,1)!;
+  expect(left.x).toBe(0);expect(right.x+right.width).toBe(1280);
+  expect(left.width).toBeGreaterThan(right.x);
+  expect(sweepCrop(1280,720,2)).toEqual(left);
+  expect(sweepCrop(100,100,0)).toBeNull();
  });
  it('fuses overlapping boxes and includes confident new vehicles, but rejects crop edge artifacts',()=>{
   const crop={x:200,y:100,width:400,height:300};

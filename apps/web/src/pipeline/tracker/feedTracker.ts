@@ -1,0 +1,281 @@
+import type { BoundingBox } from '../types';
+import { isPrimaryVehicle } from '../detector/liveVehicles';
+import type { LiveTrack } from './liveProjection';
+import { RoadScale } from './roadScale';
+
+/**
+ * One tracker per video feed. It alone owns every vehicle's identity, box,
+ * type and speed. Detections arrive at their own media time; boxesAt() answers
+ * for any display time by interpolating between sightings, or by carrying the
+ * last motion forward when the detector has not seen the vehicle for a moment.
+ */
+
+type Key = { t: number; x: number; y: number; w: number; h: number };
+
+type Track = {
+  id: number;
+  keys: Key[];
+  born: number;
+  seen: number;
+  vx: number;
+  vy: number;
+  hits: number;
+  confirmed: boolean;
+  /** Seen at least once above the normal threshold. */
+  strong: boolean;
+  /** How many sightings were above the normal threshold. */
+  clear: number;
+  confidence: number;
+  votes: Record<string, number>;
+  speed: number | null;
+  speedAt: number;
+};
+
+const HISTORY_SEC = 4;
+// Dark or distant vehicles often score just under the normal threshold. One may
+// start a hidden track, which is shown only if it is seen three times and moves.
+const WEAK_START = .28;
+// A sighting waits this long for a second one; detail passes alternate sides.
+const PENDING_SEC = 1.5;
+const family = (classId: number) => classId === 1 || classId === 3 ? 'two' : 'four';
+
+function iou(a: Key, b: { x: number; y: number; w: number; h: number }) {
+  const w = Math.min(a.x + a.w / 2, b.x + b.w / 2) - Math.max(a.x - a.w / 2, b.x - b.w / 2);
+  const h = Math.min(a.y + a.h / 2, b.y + b.h / 2) - Math.max(a.y - a.h / 2, b.y - b.h / 2);
+  if (w <= 0 || h <= 0) return 0;
+  return w * h / (a.w * a.h + b.w * b.h - w * h);
+}
+
+function className(track: Track) {
+  let best = 'car', score = -1;
+  for (const [name, value] of Object.entries(track.votes)) {
+    if (value > score) { best = name; score = value; }
+  }
+  return best;
+}
+
+const insideShare = (k: { x: number; y: number; w: number; h: number }, width: number, height: number) =>
+  Math.max(0, Math.min(width, k.x + k.w / 2) - Math.max(0, k.x - k.w / 2)) *
+  Math.max(0, Math.min(height, k.y + k.h / 2) - Math.max(0, k.y - k.h / 2)) / Math.max(1, k.w * k.h);
+
+export class FeedTracker {
+  private tracks: Track[] = [];
+  /** Vehicles that have left. A delayed picture can still need them. */
+  private gone: Track[] = [];
+  private lastTime = -Infinity;
+  private interval = .2;
+  private scale = new RoadScale();
+  private width = 0;
+  private height = 0;
+  private nextId = 1;
+
+  /** Forget every vehicle. Identifiers keep counting up. */
+  reset() {
+    this.tracks = [];
+    this.gone = [];
+    this.lastTime = -Infinity;
+    this.interval = .2;
+    this.scale = new RoadScale();
+  }
+
+  startIdsAt(id: number) { this.nextId = Math.max(1, Math.floor(id)); }
+
+  /** How long a vehicle is carried without being seen again. */
+  private coast(track: Track) {
+    return Math.max(track.hits >= 4 ? 1.6 : .8, Math.min(5, this.interval * 2.6));
+  }
+
+  private predict(track: Track, time: number): Key {
+    const last = track.keys[track.keys.length - 1];
+    const dt = time - last.t;
+    return { t: time, x: last.x + track.vx * dt, y: last.y + track.vy * dt, w: last.w, h: last.h };
+  }
+
+  update(detections: readonly BoundingBox[], time: number, width: number, height: number): void {
+    if (!Number.isFinite(time)) return;
+    // A seek or a looped clip: the old vehicles are not on screen any more.
+    if (time < this.lastTime - .5 || width !== this.width || height !== this.height) this.reset();
+    if (time <= this.lastTime) return;
+    if (Number.isFinite(this.lastTime)) this.interval += (Math.min(3, time - this.lastTime) - this.interval) * .3;
+    const previous = this.lastTime;
+    this.lastTime = time;
+    this.width = width;
+    this.height = height;
+
+    const boxes = detections.filter(d => [d.x, d.y, d.w, d.h, d.prob].every(Number.isFinite) && d.w > 1 && d.h > 1);
+    const predicted = this.tracks.map(track => this.predict(track, time));
+    const usedTracks = new Set<number>(), usedBoxes = new Set<number>();
+
+    // Confident detections are matched first; weak ones may only keep an
+    // existing vehicle alive, never start a new one.
+    for (const primary of [true, false]) {
+      const pairs: { score: number; t: number; d: number }[] = [];
+      this.tracks.forEach((track, t) => {
+        if (usedTracks.has(t) || (!primary && !track.confirmed && track.strong)) return;
+        const p = predicted[t];
+        const trackFamily = track.votes.motorcycle || track.votes.bicycle ? 'two' : 'four';
+        boxes.forEach((box, d) => {
+          if (usedBoxes.has(d) || isPrimaryVehicle(box) !== primary || family(box.classId) !== trackFamily) return;
+          if (!track.confirmed && !primary && box.prob < WEAK_START) return;
+          const overlap = iou(p, box);
+          const reach = Math.max(8, (Math.hypot(p.w, p.h) + Math.hypot(box.w, box.h)) / 2);
+          const distance = Math.hypot(box.x - p.x, box.y - p.y) / reach;
+          // A vehicle seen once has no measured motion yet, so look further, and
+          // further still the longer ago that was.
+          // One that was then missed has to be found where it was.
+          const limit = track.hits < 2 && track.seen >= previous ? Math.min(3.5, Math.max(1.6, (time - track.seen) * 4)) : .75;
+          if (overlap < .1 && distance > limit) return;
+          const area = box.w * box.h / (p.w * p.h);
+          const atEdge = box.x - box.w / 2 < 3 || box.y - box.h / 2 < 3 ||
+            box.x + box.w / 2 > width - 3 || box.y + box.h / 2 > height - 3;
+          if (!atEdge && overlap < .3 && (area > 3.5 || area < 1 / 3.5)) return;
+          pairs.push({ score: overlap * 2 + Math.max(0, limit - distance), t, d });
+        });
+      });
+      for (const pair of pairs.sort((a, b) => b.score - a.score)) {
+        if (usedTracks.has(pair.t) || usedBoxes.has(pair.d)) continue;
+        usedTracks.add(pair.t);
+        usedBoxes.add(pair.d);
+        this.correct(this.tracks[pair.t], predicted[pair.t], boxes[pair.d], time);
+      }
+    }
+
+    boxes.forEach((box, d) => {
+      if (usedBoxes.has(d) || !(isPrimaryVehicle(box) || box.prob >= WEAK_START)) return;
+      // A second box on top of a tracked vehicle is the same vehicle.
+      if (this.tracks.some((track, t) => usedTracks.has(t) && iou(predicted[t], box) > .6)) return;
+      const track: Track = {
+        id: this.nextId++, keys: [{ t: time, x: box.x, y: box.y, w: box.w, h: box.h }],
+        born: time, seen: time, vx: 0, vy: 0, hits: 1, confirmed: box.prob >= .65, strong: isPrimaryVehicle(box),
+        clear: isPrimaryVehicle(box) ? 1 : 0,
+        confidence: box.prob, votes: {}, speed: null, speedAt: -Infinity
+      };
+      this.vote(track, box);
+      this.tracks.push(track);
+    });
+
+    this.tracks = this.tracks.filter(track => {
+      if (track.seen === time) return true;
+      const p = this.predict(track, time);
+      // Never-confirmed sightings are never drawn and are soon forgotten.
+      if (!track.confirmed) return time - track.seen <= PENDING_SEC;
+      if (time - track.seen <= this.coast(track) && insideShare(p, width, height) >= .15) return true;
+      this.gone.push(track);
+      return false;
+    });
+    this.gone = this.gone.filter(track => time - track.seen < HISTORY_SEC);
+    for (const track of this.tracks) {
+      while (track.keys.length > 2 && time - track.keys[1].t > HISTORY_SEC) track.keys.shift();
+    }
+  }
+
+  private vote(track: Track, box: BoundingBox) {
+    for (const name of Object.keys(track.votes)) track.votes[name] *= .92;
+    const add = (name: string, value: number) => { track.votes[name] = (track.votes[name] ?? 0) + value; };
+    if (box.classScores && (box.classId === 5 || box.classId === 7)) {
+      add('bus', box.classScores.bus);
+      add('truck', box.classScores.truck);
+    } else add(box.className, box.prob);
+  }
+
+  private correct(track: Track, p: Key, box: BoundingBox, time: number) {
+    const last = track.keys[track.keys.length - 1];
+    const dt = Math.max(.001, time - track.seen);
+    // Follow the detector closely for position; ease size so boxes never pulse.
+    // The second sighting is taken as it is, so the first speed is not short.
+    const follow = track.hits < 2 ? 1 : .75;
+    const x = p.x + (box.x - p.x) * follow;
+    const y = p.y + (box.y - p.y) * follow;
+    const settling = track.hits < 3;
+    const leaving = box.x - box.w / 2 < 3 || box.y - box.h / 2 < 3 ||
+      box.x + box.w / 2 > this.width - 3 || box.y + box.h / 2 > this.height - 3;
+    const ease = (from: number, to: number) => {
+      if (settling) return from + (to - from) * .7;
+      const most = from * (leaving ? 2.5 : .9) * dt;
+      return from + Math.max(-most, Math.min(most, (to - from) * .55));
+    };
+    const w = ease(last.w, box.w), h = ease(last.h, box.h);
+    // Motion is measured between actual sightings.
+    const vx = (x - last.x) / dt, vy = (y - last.y) / dt;
+    const blend = track.hits < 2 ? 1 : .4;
+    track.vx += (vx - track.vx) * blend;
+    track.vy += (vy - track.vy) * blend;
+    track.keys.push({ t: time, x, y, w, h });
+    track.seen = time;
+    track.hits += 1;
+    track.strong ||= isPrimaryVehicle(box);
+    const first = track.keys[0];
+    const moved = Math.hypot(x - first.x, y - first.y) > .4 * Math.sqrt(w * h) || w * h > first.w * first.h * 1.35;
+    if (isPrimaryVehicle(box)) track.clear += 1;
+    // A road sign the detector takes for a car now and then scores faintly in
+    // between. Something that has not moved and does that needs a third clear look.
+    const steady = track.clear === track.hits || track.clear >= 3;
+    track.confirmed ||= box.prob >= .65 ||
+      (track.strong ? track.hits >= 2 && (moved || steady) : track.hits >= 3 && moved);
+    track.confidence = box.prob;
+    this.vote(track, box);
+    this.scale.add(className(track), track.keys[track.keys.length - 1]);
+    this.measureSpeed(track, time);
+  }
+
+  private measureSpeed(track: Track, time: number) {
+    if (time - track.born < 1 || time - track.speedAt < .8) return;
+    const now = track.keys[track.keys.length - 1];
+    // A tiny distant box moves by less than its own jitter: no reading from it.
+    if (Math.max(now.w, now.h) < this.width * .02) return;
+    // A box cut off by the frame edge no longer sits where the wheels are.
+    if (now.x - now.w / 2 < 3 || now.x + now.w / 2 > this.width - 3 || now.y + now.h / 2 > this.height - 3) return;
+    let past: Key | undefined;
+    for (const key of track.keys) {
+      if (now.t - key.t < .7) break;
+      past = key;
+      if (now.t - key.t <= 2) break;
+    }
+    if (!past) return;
+    const elapsed = now.t - past.t;
+    const kmh = this.scale.speed(past, now, elapsed, this.width);
+    track.speedAt = time;
+    if (kmh === null) return;
+    track.speed = track.speed === null || kmh === 0 ? kmh : track.speed * .6 + kmh * .4;
+  }
+
+  /** Every confirmed vehicle as it should be drawn on the picture at `time`. */
+  boxesAt(time: number): LiveTrack[] {
+    const result: LiveTrack[] = [];
+    for (const track of [...this.gone, ...this.tracks]) {
+      if (!track.confirmed || time < track.keys[0].t - .12) continue;
+      const last = track.keys[track.keys.length - 1];
+      let box: Key;
+      let predicted = false;
+      if (time >= last.t) {
+        const ahead = time - last.t;
+        const departed = this.gone.includes(track);
+        // Once dropped, only a vehicle heading out of frame keeps moving.
+        const exiting = insideShare({ ...last, x: last.x + track.vx, y: last.y + track.vy }, this.width, this.height) <
+          insideShare(last, this.width, this.height) - .02;
+        if (ahead > (departed ? (exiting ? this.coast(track) : .3) : this.coast(track))) continue;
+        box = this.predict(track, time);
+        predicted = ahead > Math.max(.6, this.interval * 1.8);
+      } else {
+        let i = track.keys.length - 1;
+        while (i > 0 && track.keys[i - 1].t > time) i--;
+        const a = track.keys[Math.max(0, i - 1)], b = track.keys[i];
+        const f = b.t > a.t ? Math.max(0, Math.min(1, (time - a.t) / (b.t - a.t))) : 0;
+        box = { t: time, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f,
+          w: a.w + (b.w - a.w) * f, h: a.h + (b.h - a.h) * f };
+      }
+      // A guessed box mostly outside the picture is a vehicle that has left.
+      if (insideShare(box, this.width, this.height) < (predicted ? .6 : .2)) continue;
+      const left = Math.max(0, box.x - box.w / 2), right = Math.min(this.width, box.x + box.w / 2);
+      const top = Math.max(0, box.y - box.h / 2), bottom = Math.min(this.height, box.y + box.h / 2);
+      result.push({
+        id: track.id, className: className(track), confidence: track.confidence,
+        x: (left + right) / 2, y: (top + bottom) / 2, w: right - left, h: bottom - top,
+        vx: track.vx, vy: track.vy, motionPxPerSec: Math.hypot(track.vx, track.vy),
+        associationConfirmed: true, isPredicted: predicted, lastDetectedAt: track.seen,
+        speedKmh: predicted ? null : track.speed
+      });
+    }
+    return result;
+  }
+}

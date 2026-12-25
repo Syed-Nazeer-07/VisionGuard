@@ -225,3 +225,13 @@
   .vgn-hero-demo figcaption > div { gap: 2px; padding: 4px; }
   .vgn-hero-demo button { padding-inline: 9px; font-size: 12px; }
 }
+
+/* Over the night road the header takes the road's colours in either theme. */
+.vgn-header { transition: background-color .25s, border-color .25s; }
+.vgn-header[data-over-hero="true"] { --vg-text:#f5f6f8; --vg-subtext:#c2c8d2; --vg-border:#ffffff2e; --vg-page-bg:#0b0e12;
+  background:#0b0e12; border-color:#ffffff14; color:#f5f6f8; }
+.vgn-header[data-over-hero="true"] .vg-theme-expanded { background:transparent; color:#f5f6f8; }
+.vgn-header[data-over-hero="true"] .vg-theme-expanded select { background:#0b0e12; color:#f5f6f8; }
+.vgn-header[data-over-hero="true"] .vgn-nav-actions .vgn-button { background:#f5f6f8; border-color:#f5f6f8; color:#0b0e12; }
+.vgn .vgn-section { padding-block:clamp(72px,7vw,120px); }
+

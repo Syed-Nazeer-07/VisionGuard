@@ -161,10 +161,7 @@ export function AuditLogs() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200">
         <div>
           <div className="vg-admin-heading flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">System Audit Trail</h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 font-mono">
-              Immutable Records
-            </span>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Audit log</h1>
           </div>
           <p className="text-sm text-slate-500 mt-1">
             Historical transaction log of all administrative operations, security changes, and case resolutions.

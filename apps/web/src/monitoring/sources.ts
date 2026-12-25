@@ -6,17 +6,17 @@ export type MonitorSource = { id: string; name: string; location: string; provid
 const ia = (id: string, name: string, location: string, stream: string, hd = false): MonitorSource => ({
   id, name, location, hd, provider: 'Iowa DOT', url: 'https://video.iowadot.gov/hls/' + stream + '/playlist.m3u8', catalog: IOWA_CATALOG
 });
-// Prefer street approaches and signalized intersections. The reserves
-// are subject to the same framing and playback checks as the first four.
+// Full HD city intersections with light, slow traffic and vehicles large enough
+// to follow. The reserves replace a camera that goes offline.
 export const MONITOR_SOURCES: readonly MonitorSource[] = [
+  ia('wltv202c', 'E 1st St at Franklin St', 'Waterloo, IA', 'waterloo/wltv202clb', true),
   ia('wltv203c', 'W Mullan Ave at Commercial St', 'Waterloo, IA', 'waterloo/wltv203clb', true),
-  ia('sctv20', 'Gordon Dr at Virginia St', 'Sioux City, IA', 'siouxcity/sctv20lb'),
+  ia('wltv208c', 'E Mullan Ave at Almond St', 'Waterloo, IA', 'waterloo/wltv208clb', true),
   ia('wltv205c', 'W Mullan Ave at Franklin St', 'Waterloo, IA', 'waterloo/wltv205clb', true),
-  ia('sctv21', 'S Lewis Blvd at Singing Hills Blvd', 'Sioux City, IA', 'siouxcity/sctv21lb'),
 ];
 export const MONITOR_CATALOG: readonly MonitorSource[] = [
   ...MONITOR_SOURCES,
-  ia('wltv208c', 'E Mullan Ave at Almond St', 'Waterloo, IA', 'waterloo/wltv208clb', true),
+  ia('wltv200c', 'E 1st St at Lafayette St', 'Waterloo, IA', 'waterloo/wltv200clb', true),
   ia('sctv42', 'Gordon Dr at Court St', 'Sioux City, IA', 'siouxcity/sctv42lb'),
 ];
 export function availableMonitorSources(selected: readonly MonitorSource[], slot: number) {

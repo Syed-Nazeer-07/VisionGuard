@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { decodeTrafficVehicles, trafficLetterbox, MAX_SELECTED_VEHICLES } from '../detector/liveVehicles';
 import { fuseTrafficDetail } from '../detector/trafficDetail';
-import { monitorBoxes } from '../../monitoring/overlay';
 import { TrafficTrackingChannels } from '../../workers/trafficTrackingChannels';
-import { LiveBoxSmoother } from '../rendering/liveBoxSmoother';
-import { reconcileVehicles, recoverBriefOpticalMisses } from './stableVehicles';
+import { FeedTracker } from './feedTracker';
 import { assignNearby } from './matching';
 
 function grid(size: number) {
@@ -28,32 +26,29 @@ describe('dense traffic across detector, worker and presentation', () => {
     const channel = new TrafficTrackingChannels().get(0);
     const first = channel.update(boxes, 0);
     const moved = channel.update(boxes.map(box=>({...box,y:box.y+3})).reverse(), .27);
-    const visible = monitorBoxes(moved, []);
+    expect(new Set(moved.map(t=>t.id))).toEqual(new Set(first.map(t=>t.id)));
+    const tracker = new FeedTracker();
+    tracker.update(boxes, 0, 640, 640);
+    const before = tracker.boxesAt(0);
+    tracker.update(boxes.map(box=>({...box,y:box.y+3})).reverse(), .27, 640, 640);
+    const visible = tracker.boxesAt(.27);
     expect(visible).toHaveLength(expected);
-    expect(new Set(visible.map(t=>t.id))).toEqual(new Set(first.map(t=>t.id)));
+    expect(new Set(visible.map(t=>t.id))).toEqual(new Set(before.map(t=>t.id)));
     expect(new Set(visible.map(t=>t.className)).size).toBe(4);
-    expect(reconcileVehicles([],visible,.27,1).tracks).toHaveLength(expected);
   });
   it('keeps two valid matches even when a greedy decision would lose one',()=>{
     expect(assignNearby([[0,.3,4],[.2,4,4],[4,4,.2]],4)).toEqual([[0,1],[1,0],[2,2]]);
   });
-  it('replays old evidence without changing its age or dropping a same-frame correction',()=>{
-    const [car] = new TrafficTrackingChannels().get().update(grid(1),20);
-    const first = reconcileVehicles([], [car], 20.55, 1, new Map(), 20);
-    expect(first.tracks[0]).toMatchObject({lastDetectedAt:20,lastOpticalAt:20.55,sourceTrackId:car.id});
-    const smoother = new LiveBoxSmoother();
-    smoother.update(first.tracks,20.55);
-    const correction = {...first.tracks[0],x:28,lastDetectedAt:20.5};
-    expect(smoother.update([correction],20.55)[0].x).toBe(28);
-    expect(smoother.update([correction],20.55)[0].x).toBe(28);
-  });
-  it('suppresses an isolated truck-to-bus flip and drops an exit immediately',()=>{
-    const [car] = new TrafficTrackingChannels().get().update(grid(1),1);
-    const truck = {...car,className:'truck',classScores:{truck:.55,bus:.1}};
-    const first = reconcileVehicles([], [truck],1,1);
-    const next = reconcileVehicles(first.tracks,[{...truck,className:'bus',classScores:{truck:.01,bus:.98}}],1.1,2);
-    expect(next.tracks[0]).toMatchObject({id:first.tracks[0].id,className:'truck'});
-    expect(recoverBriefOpticalMisses([{...next.tracks[0],y:625,vy:22}],[],1.1,1.15,640,640)).toEqual([]);
+  it('keeps a truck a truck through one bus-looking frame, and drops it once it has left',()=>{
+    const [car] = grid(1);
+    const truck = {...car,x:300,y:560,w:60,h:50,classId:7,className:'truck',classScores:{truck:.9,bus:.1}};
+    const tracker = new FeedTracker();
+    for (let i=0;i<4;i++) tracker.update([{...truck,y:560+i*8}], i*.2, 640, 640);
+    tracker.update([{...truck,y:592,classId:5,className:'bus',classScores:{truck:.01,bus:.98}}], .8, 640, 640);
+    const [first] = tracker.boxesAt(.2);
+    expect(tracker.boxesAt(.8)).toMatchObject([{id:first.id,className:'truck'}]);
+    for (let i=5;i<30;i++) tracker.update([], i*.2, 640, 640);
+    expect(tracker.boxesAt(5.8)).toEqual([]);
   });
   it('uses elapsed media time across a slower detector turn and expires lost identities',()=>{
     const c = new TrafficTrackingChannels().get(0);

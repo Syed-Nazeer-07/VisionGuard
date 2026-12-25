@@ -52,3 +52,10 @@ test('unrelated routes continue to serve the original Vite single-page applicati
   } });
   assert.equal(await result.text(), 'ok');
 });
+test('serves the small model from its own fixed destination', async () => {
+  let captured;
+  const result = await modelResponse(new Request(address.replace('yolo11s', 'yolo11n'), { method: 'HEAD' }),
+    async uri => { captured = uri; return new Response(null, { status: 200 }); });
+  assert.equal(result.status, 200);
+  assert.ok(captured.endsWith('/visionguard-yolo11s/resolve/main/yolo11n.onnx'));
+});

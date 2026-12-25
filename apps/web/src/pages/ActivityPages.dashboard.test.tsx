@@ -15,8 +15,8 @@ describe('browser-first operations overview', () => {
     expect(html).toContain('<h1>Overview</h1>');
     expect(html).toContain('href="/app/analyze"');
     expect(html).toContain('New analysis');
-    expect(html).toContain('Repeated vehicle tracks');
-    expect(html).toContain('Inference frames');
+    expect(html).toContain('Vehicles seen');
+    expect(html).toContain('Frames analyzed');
   });
 
   it('does not present invented online status or fabricated session values', () => {

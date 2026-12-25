@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase'
 import type { VideoAsset } from '../services/db'
 import { canReanalyzeStoredVideo, fallbackVideoNumbers, formatBytes, videoDisplayName } from '../lib/videoAssets'
 import { deleteVideoWithArtifacts } from '../services/videoStorage'
-import { Film, Search, Play, Trash2, Clock, Upload, RefreshCw, Eye, RotateCcw, Loader2 } from 'lucide-react'
+import { Film, Search, Play, Trash2, Clock, Upload, RefreshCw, Eye, RotateCcw, Loader2, X } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { cn } from '../lib/utils'
@@ -148,7 +148,7 @@ export function VideoLibrary() {
       {(loadError || actionError) && (
         <div className="bg-rose-50 border border-rose-200 text-rose-700 px-3.5 py-2.5 rounded-md text-xs flex items-center justify-between">
           <span>{loadError ? `Failed to load videos: ${loadError}` : actionError}</span>
-          <button onClick={() => { setLoadError(null); setActionError(null); }} className="text-rose-500 hover:text-rose-700 font-bold ml-4">✕</button>
+          <button onClick={() => { setLoadError(null); setActionError(null); }} className="text-rose-500 hover:text-rose-700 font-bold ml-4" aria-label="Dismiss"><X className="w-3.5 h-3.5" /></button>
         </div>
       )}
 

@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { RoadCalibrationControl } from '../components/analysis/RoadCalibrationControl';
-import { freshCalibratedSpeed, updateCalibratedSpeed, roadGroundPoint, type RoadCalibration, type CalibratedSpeedHistory } from '../pipeline/tracker/roadCalibration';
 import { LiveTelemetry } from '../components/analysis/LiveTelemetry';
 import { CompositePlayer } from '../components/analysis/CompositePlayer';
 import { AnalysisSources } from '../components/analysis/AnalysisSources';
 import '../styles/analysis-workspace.css';
-import { AlertTriangle, ChevronDown, Cloud, Film, HardDrive, Info, RefreshCw, ScanLine, SlidersHorizontal, Upload, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Cloud, Film, HardDrive, Info, RefreshCw, ScanLine, Upload, X } from 'lucide-react';
 import { hiddenPagePolicy, shouldResumeSharedTab, keepCaptureAcrossPages } from '../services/captureVisibility';
 import { ExpiredLocalVideoPermissionError, localAnalysisStorage } from '../services/localAnalysisStorage';
 import { describeCloudVideoFailure } from '../services/cloudVideoFeedback';
 import { savedLocalMatchesArchive } from '../services/localVideoRecovery';
-import { LiveBoxSmoother } from '../pipeline/rendering/liveBoxSmoother';
+import { FeedTracker } from '../pipeline/tracker/feedTracker';
+import { DelayedView } from '../monitoring/delayedView';
+import { isPrimaryVehicle } from '../pipeline/detector/liveVehicles';
+import type { BoundingBox } from '../pipeline/types';
 import { paintLiveOverlay, type LiveLabelAnchor } from '../pipeline/rendering/liveOverlay';
 import { displayedVideoMediaTime, matchesFrameRequest, shouldStopAfterInferenceErrors } from '../pipeline/worker/frameSync';
 import type { DetectorEvent as WorkerEvent } from '../pipeline/worker/detectorProtocol';
@@ -21,29 +22,23 @@ import { uploadManager, type ActiveUpload } from '../services/uploadManager';
 import { isB2UploadConfigured, storageProviderFor, uploadStorageProvider } from '../services/videoStorage';
 import { supabase } from '../lib/supabase';
 import { activityLedger } from '../services/activityLedger';
-import { fastestVisibleEstimate } from '../services/analysisMetrics';
 import { captureInferenceBitmap } from '../services/frameCapture';
 import { analysisPaintIntervalMs, shouldPaintAnalysisFrame } from '../services/frameBudget';
 import { startupTimeoutMs, shouldRetryStartupOnWasm, shouldUseWasmOnRetry, shouldShowDetectorRetry } from '../services/detectorStartupPolicy';
 import { appendQualityFrame, appendQualityInference, serializeQualityTrace, type QualityFrame, type QualityInference } from '../services/qualityTrace';
 import { AutomaticIncidentDetector } from '../services/automaticIncidentDetector';
 import { trafficDetailDue, updatePrimaryInferenceMs } from '../pipeline/detector/detailCadence';
-import { resolveDeployedModelUrl } from '../services/modelUrl';
+import { useModelPath } from '../services/detectorModel';
+import { ModelPicker } from '../components/analysis/ModelPicker';
 import { hasAdvancedVideoFrame, isLiveFrameDiscontinuity, isStreamStalled, shouldPaintLiveOverlay } from '../services/streamRecovery';
 import { useAuthStore } from '../store/auth';
-import { monitorBoxes } from '../monitoring/overlay';
-import { abruptSceneChange, advanceOpticalTracks, takeGrayFrame, type GrayFrame } from '../pipeline/tracker/opticalTracking';
-import { reconcileVehicles, recoverBriefOpticalMisses, updateScreenSpeed, type PersistentTrack, type SpeedHistory } from '../pipeline/tracker/stableVehicles';
-import {
-  projectLiveTracks, type LiveTrack
-} from '../pipeline/tracker/liveProjection';
+import { abruptSceneChange, takeGrayFrame, type GrayFrame } from '../pipeline/tracker/opticalTracking';
+import type { PersistentTrack } from '../pipeline/tracker/stableVehicles';
+import type { LiveTrack } from '../pipeline/tracker/liveProjection';
 
 // A separate, public HTTPS model host (for example R2) avoids Pages' 25 MiB
 // per-asset limit. A local model remains convenient during development.
-const MODEL_PATH = resolveDeployedModelUrl(import.meta.env.VITE_YOLO_MODEL_URL, import.meta.env.PROD);
 const MIN_CAPTURE_INTERVAL = 0.065;
-const OPTICAL_INTERVAL = 0.05;
-const HISTORY_WINDOW = 3.5;
 const MAX_CAPTURE_WIDTH = 640;
 const WORKER_TIMEOUT_MS = 20_000;
 
@@ -57,6 +52,13 @@ const SAMPLE_URL = '/imagery/motorway-sample.mp4';
 const SAMPLE_NAME = 'Sample · A40 motorway';
 
 type Observation = { time: number; tracks: LiveTrack[] };
+const asVehicles = (tracks: LiveTrack[], time: number): PersistentTrack[] => tracks.map(track => ({
+  ...track, speedKmh: track.speedKmh ?? null, speedIsEstimate: true, lastDetectedAt: track.lastDetectedAt ?? time
+}));
+const stillBoxes = (boxes: readonly BoundingBox[]): LiveTrack[] => boxes.filter(isPrimaryVehicle).map((box, i) => ({
+  id: i + 1, className: box.className, confidence: box.prob, x: box.x, y: box.y, w: box.w, h: box.h,
+  vx: 0, vy: 0, motionPxPerSec: null
+}));
 
 export default function RealtimeAnalyze({ active = true }: { active?: boolean }) {
   const location = useLocation();
@@ -123,66 +125,31 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
   const [inspection, setInspection] = useState<Observation | null>(null);
   const inspectionId = useRef<number | null>(null);
   const inspectionCache = useRef(new Map<number, Observation>());
-  const latestRef = useRef<Observation | null>(null);
   const grayCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const grayHistoryRef = useRef<GrayFrame[]>([]);
-  const flowTracksRef = useRef<PersistentTrack[]>([]);
-  const boxSmootherRef = useRef(new LiveBoxSmoother());
-  const nextStableIdRef = useRef(1);
-  const detectorToStableIdRef = useRef<Map<number, number>>(new Map());
-  const [roadCalibration, setRoadCalibration] = useState<RoadCalibration | null>(null);
-  const roadCalibrationRef = useRef<RoadCalibration | null>(null);
-  const calibratedHistoryRef = useRef(new Map<number, CalibratedSpeedHistory>());
-  function changeCalibration(calibration: RoadCalibration | null) {
-    roadCalibrationRef.current = calibration;
-    setRoadCalibration(calibration);
-    calibratedHistoryRef.current.clear();
-    speedHistoryRef.current.clear();
-    flowTracksRef.current = flowTracksRef.current.map(t => ({...t, speedKmh:null}));
-    if (latestRef.current) latestRef.current = {...latestRef.current, tracks:flowTracksRef.current};
-    setLiveMaxSpeed(null);
-  }
-  function estimateTrackSpeed(track: PersistentTrack, time: number, video: HTMLVideoElement): PersistentTrack {
-    if (track.provisional || track.isPredicted) return {...track, speedKmh:null};
-    const calibration = roadCalibrationRef.current;
-    if (calibration) {
-      const value = updateCalibratedSpeed(calibratedHistoryRef.current.get(track.id) ?? freshCalibratedSpeed(),
-        roadGroundPoint(calibration,track,video.videoWidth,video.videoHeight),time);
-      calibratedHistoryRef.current.set(track.id,value);
-      return {...track,speedKmh:value.kmh,speedIsEstimate:true};
-    }
-    const previous = speedHistoryRef.current.get(track.id) ?? {points:[],smoothedKmh:null};
-    const last = previous.points.at(-1);
-    if (last && time >= last.time && time - last.time < .11 && previous.scaleClass === track.className)
-      return {...track,speedKmh:previous.smoothedKmh,speedIsEstimate:true};
-    const estimate = updateScreenSpeed(previous,track,time);
-    speedHistoryRef.current.set(track.id,estimate.history);
-    return {...track,speedKmh:estimate.kmh,speedIsEstimate:true};
-  }
-  const speedHistoryRef = useRef<Map<number, SpeedHistory>>(new Map());
+  const grayRef = useRef<GrayFrame | null>(null);
+  const trackerRef = useRef(new FeedTracker());
+  const viewRef = useRef(new DelayedView());
+  /** Bumped on every detector result; zero until there is something to draw. */
+  const resultsRef = useRef(0);
+  const lastResultMediaRef = useRef<number | null>(null);
   const autoIncidentDetectorRef = useRef(new AutomaticIncidentDetector());
-  const lastOpticalSampleRef = useRef(-Infinity);
   const lastEstimateSaveAtRef = useRef(-Infinity);
   const persistenceQueueRef = useRef<Promise<void>>(Promise.resolve());
   const firstFrameResolveRef = useRef<(() => void) | null>(null);
   const paintCountRef = useRef(0);
-  const classCountsKeyRef = useRef('');
   // One anchor/label format per persistent vehicle ID. No per-frame
   // candidate reshuffling, disappearing speed text or floating labels.
   const labelAnchorsRef = useRef(new Map<number, LiveLabelAnchor>());
-  const [enhancedDetail,setEnhancedDetail]=useState(false);
-  const detailRef=useRef(false);detailRef.current=enhancedDetail;
   const primaryInferenceMsRef=useRef(Infinity);
   const detailRequestedRef=useRef(false);
   const providerRef=useRef('');
   const [showBoxes, setShowBoxes] = useState(true);
   const showBoxesRef = useRef(true);
   showBoxesRef.current = showBoxes;
-  const [showIds, setShowIds] = useState(false);
   const pointerRef = useRef<{x:number; y:number} | null>(null);
-  const [showLabels, setShowLabels] = useState(false);
-  const [showTelemetry, setShowTelemetry] = useState(true);
-  const [visibleClasses, setVisibleClasses] = useState<Record<string, number>>({});
+  // On a phone the labels would cover the picture, so they start off.
+  const [showLabels, setShowLabels] = useState(() => !(window.innerWidth < 700));
+  const [vehicles, setVehicles] = useState<LiveTrack[]>([]);
   const completionTimesRef = useRef<number[]>([]);
   const [performanceStats, setPerformanceStats] = useState<{
     playbackFps: number | null; inferenceFps: number | null; overlayAgeMs: number | null;
@@ -190,7 +157,6 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
 
   const [url, setUrl] = useState('');
   const [filename, setFilename] = useState('');
-  useEffect(() => { changeCalibration(null); }, [url, filename]);
   const [readyVideo, setReadyVideo] = useState(false);
   const [duration, setDuration] = useState(0);
   const [position, setPosition] = useState(0);
@@ -204,7 +170,6 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
   const [provider, setProvider] = useState('');
   const [inferenceMs, setInferenceMs] = useState<number | null>(null);
   const [visibleCount, setVisibleCount] = useState(0);
-  const [liveMaxSpeed, setLiveMaxSpeed] = useState<number | null>(null);
   const [analyzedFrames, setAnalyzedFrames] = useState(0);
   const [detectionCount, setDetectionCount] = useState<number | null>(null);
   const [fallbackReason, setFallbackReason] = useState('');
@@ -267,30 +232,23 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
     presentedMediaTimeRef.current = null;
     lastPresentedAtRef.current = 0;
     captureStalledRef.current = false;
-    latestRef.current = null;
     captureErrorRef.current = false;
-    flowTracksRef.current = [];
-    boxSmootherRef.current.clear();
+    trackerRef.current.reset();
+    viewRef.current.clear();
+    resultsRef.current = 0;
+    lastResultMediaRef.current = null;
+    grayRef.current = null;
     labelAnchorsRef.current.clear();
-    speedHistoryRef.current.clear();
-    calibratedHistoryRef.current.clear();
+    setVehicles([]);
     autoIncidentDetectorRef.current.reset();
     qualityFramesRef.current = []; // A seek/source change invalidates timestamp alignment.
     qualityInferencesRef.current = [];
-    detectorToStableIdRef.current.clear();
-    // Preserve increasing stable IDs within this run. A seek/reconnect must
-    // not reuse #1 for an entirely different vehicle in the saved ledger.
-    grayHistoryRef.current = [];
-    lastOpticalSampleRef.current = -Infinity;
     lastEstimateSaveAtRef.current = -Infinity;
     lastCapturedTimeRef.current = -Infinity;
     paintCountRef.current = 0;
-    classCountsKeyRef.current = '';
     setVisibleCount(0);
-    setVisibleClasses({});
     completionTimesRef.current = [];
     setPerformanceStats({ playbackFps: null, inferenceFps: null, overlayAgeMs: null });
-    setLiveMaxSpeed(null);
     setDetectionCount(null);
     // Do not release an in-flight request here. It must finish or time out;
     // otherwise two GPU sessions could infer concurrently on different frames.
@@ -358,6 +316,9 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         worker.postMessage({ type: 'reset' });
     };
   }, [active, capture, clearInFlight, detector, inspectFrames, playing, readyVideo, url]);
+
+  const modelPath = useModelPath();
+  const modelPathRef = useRef(modelPath);
 
   const startDetector = useCallback(() => {
     if (workerRef.current) return;
@@ -461,7 +422,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         if (!video?.paused || video.seeking) return;
         if (message.type === 'error') setError('Frame review failed. Try another frame.');
         if (message.type !== 'result' || video.currentTime !== message.mediaTime) return;
-        const result = { time: message.mediaTime, tracks: monitorBoxes([], message.detections ?? []) };
+        const result = { time: message.mediaTime, tracks: stillBoxes(message.detections ?? []) };
         const cache = inspectionCache.current;
         if (cache.size >= 120) cache.delete(cache.keys().next().value!);
         cache.set(result.time, result);
@@ -487,98 +448,48 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         // optical tracking over cached displayed frames catches those boxes up
         // to the video that the user is seeing NOW. We never paint a raw
         // 900ms-old detection onto a later video frame.
-        const history = grayHistoryRef.current;
-        let anchor = -1;
-        let closestDistance = Infinity;
-        for (let i = 0; i < history.length; i++) {
-          const distance = Math.abs(history[i].time - message.mediaTime);
-          if (distance < closestDistance) {
-            anchor = i;
-            closestDistance = distance;
-          }
-        }
+        const displayedTime = displayedVideoMediaTime(
+          video.currentTime, presentedMediaTimeRef.current, video.paused, video.seeking
+        );
+        const age = Number.isFinite(displayedTime) ? Math.max(0, displayedTime - message.mediaTime) : 0;
         if (qualityEnabledRef.current && currentFileRef.current && showBoxesRef.current) {
-          const displayedTime = displayedVideoMediaTime(
-            video.currentTime, presentedMediaTimeRef.current, video.paused, video.seeking
-          );
           appendQualityInference(qualityInferencesRef.current, {
-            mediaTime: message.mediaTime, inferenceMs: message.inferenceMs,
-            resultAgeMs: Number.isFinite(displayedTime) ? Math.max(0, (displayedTime - message.mediaTime) * 1000) : null,
+            mediaTime: message.mediaTime, inferenceMs: message.inferenceMs, resultAgeMs: age * 1000,
             provider: message.provider, detectionCount: message.detectionCount,
-            replayAnchorAvailable: anchor >= 0 && closestDistance <= .14,
+            replayAnchorAvailable: true,
             sourceWidth: video.videoWidth, sourceHeight: video.videoHeight,
             preprocessMs: message.preprocessMs, modelRunMs: message.modelRunMs,
             postprocessMs: message.postprocessMs, detections: message.detections ?? null
           });
         }
-        if (anchor < 0 || closestDistance > 0.14 || history[history.length-1].time - message.mediaTime > 2.4) {
-          // One late inference result must not erase newer optically matched
-          // vehicles. Expire genuinely stale overlays as before.
-          // Do not clear a currently visible, image-confirmed track merely
-          // because an unrelated YOLO result arrived after its history anchor
-          // expired. Reuse the SAME age, velocity and edge guards as canvas
-          // rendering, so there is no extra ghost-retention policy here.
-          const latest = latestRef.current;
-          const displayedTime = displayedVideoMediaTime(
-            video.currentTime, presentedMediaTimeRef.current, video.paused, video.seeking
-          );
-          const hasProjectableEvidence = latest !== null &&
-            projectLiveTracks(
-              latest.tracks, latest.time, displayedTime,
-              video.videoWidth, video.videoHeight
-            ).length > 0;
-          if (!hasProjectableEvidence) {
-            flowTracksRef.current = [];
-            latestRef.current = null;
-          }
-          return;
-        }
-        // Catch delayed YOLO results up to the present video frame. One weak
-        // optical sample must not delete the entire vehicle trajectory.
-        let corrected: PersistentTrack[] = monitorBoxes(message.tracks, []).map(t => ({
-          ...t, lastDetectedAt: message.mediaTime, lastOpticalAt: message.mediaTime,
-          speedKmh: null, speedIsEstimate: true
-        }));
-        for (let i = anchor + 1; i < history.length && corrected.length; i++) {
-          const advanced = advanceOpticalTracks(corrected, history[i - 1], history[i]);
-          corrected = recoverBriefOpticalMisses(
-            corrected, advanced, history[i - 1].time, history[i].time,
-            history[i].sourceWidth, history[i].sourceHeight
-          );
-        }
-        const latestTime = history[history.length - 1].time;
-        const merged = reconcileVehicles(
-          flowTracksRef.current.filter(t => !t.provisional), corrected.filter(t => !t.provisional), latestTime, nextStableIdRef.current,
-          detectorToStableIdRef.current, message.mediaTime
-        );
-        nextStableIdRef.current = merged.nextId;
-        const assignments = detectorToStableIdRef.current;
-        for (const [sourceId, stableId] of merged.sourceAssignments) {
-          assignments.delete(sourceId);
-          assignments.set(sourceId, stableId);
-        }
-        // Worker IDs only recover recent matches. Do not keep every ID for
-        // the lifetime of an open-ended traffic capture.
-        for (const sourceId of assignments.keys()) {
-          if (assignments.size <= 2048) break;
-          assignments.delete(sourceId);
-        }
-        // Real detector-corrected positions also refresh optical speed.
-        // Do not derive speed from a prediction-only bridge.
-        const updatedIds = new Set(merged.sourceAssignments.values());
-        const enriched = merged.tracks.map(track => {
-          // An unmatched old track was merely retained; do not pretend YOLO
-          // just measured that vehicle's position at the new timestamp.
-          if (track.isPredicted || !updatedIds.has(track.id)) return track;
-          return estimateTrackSpeed(track, latestTime, video);
-        });
-        flowTracksRef.current = enriched;
-        latestRef.current = { time: latestTime, tracks: flowTracksRef.current };
+        const tracker = trackerRef.current;
+        tracker.update(message.candidates ?? message.detections ?? [], message.mediaTime,
+          video.videoWidth, video.videoHeight);
+        resultsRef.current += 1;
+        const interval = lastResultMediaRef.current === null ? 0 :
+          Math.max(0, message.mediaTime - lastResultMediaRef.current);
+        lastResultMediaRef.current = message.mediaTime;
+        // Hold the picture just long enough for detection to reach it.
+        viewRef.current.aim(age + Math.min(interval, 2) * .6 + .08);
+        const seen = asVehicles(tracker.boxesAt(message.mediaTime), message.mediaTime)
+          .filter(track => !track.isPredicted);
         const account = useAuthStore.getState().user?.id;
         if (account && activeRunRef.current) {
-          // Predicted-only bridges are not confirmed vehicle observations.
-          activityLedger.observe(account, activeRunRef.current, latestTime,
-            enriched.filter(track => !track.isPredicted && updatedIds.has(track.id)));
+          activityLedger.observe(account, activeRunRef.current, message.mediaTime, seen);
+          for (const incident of autoIncidentDetectorRef.current.ingest(seen, message.mediaTime)) {
+            activityLedger.addReviewedViolation(account, activeRunRef.current, {
+              id: 'auto:' + incident.type + ':' + incident.trackId,
+              trackId: incident.trackId,
+              type: incident.type,
+              observedAt: Date.now(),
+              status: 'pending_review',
+              evidenceNote: incident.evidenceNote
+            });
+          }
+          if (Math.abs(message.mediaTime - lastEstimateSaveAtRef.current) >= 1) {
+            lastEstimateSaveAtRef.current = message.mediaTime;
+            activityLedger.updateSpeedEstimates(account, activeRunRef.current, seen);
+          }
         }
       } else if (message.type === 'error') {
         inferenceErrorsRef.current += 1;
@@ -586,8 +497,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
           worker.terminate();
           workerRef.current = null;
           readyRef.current = false;
-          latestRef.current = null;
-          flowTracksRef.current = [];
+          resultsRef.current = 0;
           setDetector('error');
         }
         setError('Frame inference error: ' + message.message);
@@ -603,10 +513,23 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
       setDetector('error');
       setError('Detector worker crashed: ' + (event.message || 'unknown error'));
     };
-    worker.postMessage({ type: 'init', modelPath: MODEL_PATH,
+    worker.postMessage({ type: 'init', modelPath: modelPathRef.current,
       provider: recoverWithWasmRef.current ? 'wasm' : 'auto' });
   }, [clearInFlight]);
   restartDetectorRef.current = startDetector;
+
+  // Another model was chosen: start the detector again with it.
+  useEffect(() => {
+    if (modelPathRef.current === modelPath) return;
+    modelPathRef.current = modelPath;
+    if (!workerRef.current) return;
+    workerRef.current.terminate();
+    workerRef.current = null;
+    readyRef.current = false;
+    clearInFlight();
+    resetTracks();
+    restartDetectorRef.current();
+  }, [modelPath]);
 
   const retryDetector = () => {
     // Never interrupt an active download or initialization. If a running
@@ -625,10 +548,10 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
     if (restoredRunId && accountForRestore) {
       const restored = activityLedger.snapshot(accountForRestore).records
         .find(run => run.id === restoredRunId);
-      nextStableIdRef.current = restored
+      trackerRef.current.startIdsAt(restored
         ? Object.values(restored.vehicles).reduce((latest, track) => Math.max(latest, track.id), 0) + 1
-        : 1;
-    } else nextStableIdRef.current = 1;
+        : 1);
+    } else trackerRef.current.startIdsAt(1);
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
     const nextUrl = typeof file === 'string' ? file : URL.createObjectURL(file);
     urlRef.current = typeof file === 'string' ? null : nextUrl;
@@ -720,7 +643,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
       stopWebcam();
       resetTracks();
       setCloudPlaybackActive(false);
-      nextStableIdRef.current = 1;
+      trackerRef.current.startIdsAt(1);
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       urlRef.current = null;
       currentFileRef.current = null;
@@ -804,7 +727,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
       stopWebcam();
       resetTracks();
       setCloudPlaybackActive(false);
-      nextStableIdRef.current = 1;
+      trackerRef.current.startIdsAt(1);
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       urlRef.current = null;
       currentFileRef.current = null;
@@ -972,7 +895,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
       videoRef.current?.pause();
       stopWebcam();
       resetTracks();
-      nextStableIdRef.current = 1;
+      trackerRef.current.startIdsAt(1);
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       urlRef.current = null;
       currentFileRef.current = null;
@@ -1387,7 +1310,6 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
     const video = videoRef.current;
     if (!video || !url) return;
     let stopped = false;
-    let opticalCost = 0;
     let presentedId: number | null = null;
     let fallbackId: number | null = null;
 
@@ -1399,22 +1321,13 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
           lastDecodedMediaTimeRef.current, mediaTime, lastPresentedAtRef.current, now
         );
         if (discontinuity) {
-          // Lost frames or a restarted stream clock: discard stale optical
-          // trajectories, previous speed estimates and incident streaks.
-          // Preserve the session and monotonically assigned vehicle IDs.
           generationRef.current += 1;
-          latestRef.current = null;
-          flowTracksRef.current = [];
-          boxSmootherRef.current.clear();
-          grayHistoryRef.current = [];
-          speedHistoryRef.current.clear();
-          if (roadCalibrationRef.current) changeCalibration(null);
+          trackerRef.current.reset();
+          viewRef.current.clear();
+          resultsRef.current = 0;
+          grayRef.current = null;
           autoIncidentDetectorRef.current.reset();
-          detectorToStableIdRef.current.clear();
-          lastOpticalSampleRef.current = -Infinity;
           lastEstimateSaveAtRef.current = -Infinity;
-          // A rebased media clock may start back at 0. Do not make inference
-          // wait until the previous stream's high timestamp is reached.
           lastCapturedTimeRef.current = -Infinity;
           workerRef.current?.postMessage({ type: 'reset' });
         }
@@ -1432,96 +1345,31 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
 
       const canInfer = readyRef.current && !busyRef.current &&
         mediaTime - lastCapturedTimeRef.current >= MIN_CAPTURE_INTERVAL;
-      // Sample the exact media frame submitted to the worker as well as
-      // intermediate frames. This avoids replaying detections on a neighboring
-      // image when the detector and optical cadences do not line up.
-      if (readyRef.current && (canInfer || mediaTime - lastOpticalSampleRef.current >= Math.max(OPTICAL_INTERVAL, Math.min(.11, opticalCost * .0025)))) {
-        lastOpticalSampleRef.current = mediaTime;
-        if (!grayCanvasRef.current) grayCanvasRef.current = document.createElement('canvas');
-        const opticalStarted = performance.now();
-        try {
-          const current = takeGrayFrame(video, mediaTime, grayCanvasRef.current);
-          if (current) {
-            const history = grayHistoryRef.current;
-            const previous = history[history.length - 1];
-            if (previous && abruptSceneChange(previous,current)) {
-              generationRef.current++;
-              workerRef.current?.postMessage({type:'reset'});
-              flowTracksRef.current=[]; latestRef.current=null; history.length=0;
-              boxSmootherRef.current.clear(); detectorToStableIdRef.current.clear();
-              speedHistoryRef.current.clear(); calibratedHistoryRef.current.clear();
-              autoIncidentDetectorRef.current.reset();
-              if (roadCalibrationRef.current) changeCalibration(null);
-            }
-            if (previous && flowTracksRef.current.length) {
-              const recentTracks = flowTracksRef.current.filter(t => current.time-t.lastDetectedAt<=2.4);
-              const advanced = advanceOpticalTracks(recentTracks, previous, current);
-              const continuous = recoverBriefOpticalMisses(
-                recentTracks, advanced, previous.time, current.time,
-                current.sourceWidth, current.sourceHeight
-              );
-              flowTracksRef.current = continuous.map(track => {
-                // Predicted positions are display-only; don't generate artificial
-                // km/h readings from movement we haven't observed.
-                if (track.isPredicted || track.provisional) return track;
-                return estimateTrackSpeed(track, current.time, video);
-              });
-              const activeIds = new Set(flowTracksRef.current.map(t => t.id));
-              // A one-frame feature miss must not erase a vehicle's velocity
-              // window. Retire history only after sustained absence.
-              for (const [id, history] of speedHistoryRef.current) {
-                const lastPoint = history.points[history.points.length - 1];
-                if (!activeIds.has(id) &&
-                    (!lastPoint || current.time - lastPoint.time > 2.5)) {
-                  speedHistoryRef.current.delete(id);
-                }
-              }
-              for (const [id, value] of calibratedHistoryRef.current) {
-                if (!activeIds.has(id) && current.time-(value.points.at(-1)?.time ?? -Infinity)>2.5)
-                  calibratedHistoryRef.current.delete(id);
-              }
-              latestRef.current = { time: current.time, tracks: flowTracksRef.current };
-              const account = useAuthStore.getState().user?.id;
-              if (account && activeRunRef.current && !roadCalibrationRef.current) {
-                // Only optically confirmed, repeated observations qualify.
-                // Deterministic event IDs prevent duplicates on replay/reload.
-                for (const incident of autoIncidentDetectorRef.current.ingest(flowTracksRef.current.filter(t => !t.provisional), current.time)) {
-                  activityLedger.addReviewedViolation(account, activeRunRef.current, {
-                    id: 'auto:' + incident.type + ':' + incident.trackId,
-                    trackId: incident.trackId,
-                    type: incident.type,
-                    observedAt: Date.now(),
-                    status: 'pending_review',
-                    evidenceNote: incident.evidenceNote
-                  });
-                }
-              }
-              // Save the estimates seen on screen, not just the first sparse
-              // YOLO result (which may have no optical speed yet). Rate limit
-              // to keep IndexedDB/cloud history efficient.
-              if (current.time - lastEstimateSaveAtRef.current >= 1) {
-                lastEstimateSaveAtRef.current = current.time;
-                const account = useAuthStore.getState().user?.id;
-                if (account && activeRunRef.current) {
-                  activityLedger.updateSpeedEstimates(
-                    account, activeRunRef.current, flowTracksRef.current
-                  );
-                }
-              }
-            }
-            history.push(current);
-            while (history.length && mediaTime - history[0].time > HISTORY_WINDOW) history.shift();
+      try {
+        // A cut or a different view: forget the vehicles of the old one.
+        const previous = grayRef.current;
+        if (readyRef.current && (!previous || Math.abs(mediaTime - previous.time) >= .2)) {
+          const current = takeGrayFrame(video, mediaTime, grayCanvasRef.current ??= document.createElement('canvas'));
+          if (current && previous && abruptSceneChange(previous, current)) {
+            generationRef.current++;
+            workerRef.current?.postMessage({ type: 'reset' });
+            trackerRef.current.reset();
+            viewRef.current.clear();
+            resultsRef.current = 0;
+            autoIncidentDetectorRef.current.reset();
           }
-        } catch (e) {
-          // Cross-origin cameras without CORS can play visibly, but cannot
-          // expose image pixels for AI. Report once; avoid a render storm.
-          captureErrorRef.current = true;
-          setError('Video playback works, but the browser cannot read frames for detection. ' +
-            'The stream must allow cross-origin image access (CORS). Details: ' + String(e));
-          if (webcamRef.current) setStreamHealth('error');
-        } finally { opticalCost = opticalCost * .8 + (performance.now() - opticalStarted) * .2; }
+          grayRef.current = current;
+        }
+        if (resultsRef.current && showBoxesRef.current) {
+          viewRef.current.push(video, video.videoWidth, video.videoHeight, mediaTime,
+            document.fullscreenElement ? 1280 : 960);
+        }
+      } catch (e) {
+        captureErrorRef.current = true;
+        setError('Video playback works, but the browser cannot read frames for detection. ' +
+          'The stream must allow cross-origin image access (CORS). Details: ' + String(e));
+        if (webcamRef.current) setStreamHealth('error');
       }
-
       if (!canInfer || captureErrorRef.current) return;
       lastCapturedTimeRef.current = mediaTime;
       const worker = workerRef.current;
@@ -1532,7 +1380,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
       inFlightIdRef.current = requestId;
       const sourceWidth = video.videoWidth;
       const sourceHeight = video.videoHeight;
-      const detail=trafficDetailDue(providerRef.current,primaryInferenceMsRef.current,requestId,detailRef.current);
+      const detail=trafficDetailDue(providerRef.current,primaryInferenceMsRef.current,requestId,false);
       detailRequestedRef.current=detail;
       void captureInferenceBitmap(video, detail ? 1280 : MAX_CAPTURE_WIDTH).then(bitmap => {
         if (stopped || generation !== generationRef.current || video.seeking ||
@@ -1548,7 +1396,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
           if (workerRef.current === worker) workerRef.current = null;
           readyRef.current = false;
           setDetector('error');
-          latestRef.current = null;
+          resultsRef.current = 0;
           setError('Detector stalled for 20 seconds. Playback continues; use Retry detector.');
         }, WORKER_TIMEOUT_MS);
         try {
@@ -1596,8 +1444,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
   // sampling an orphaned video node while the new video plays untracked.
   }, [url, webcamActive, tabCaptureActive, clearInFlight]);
 
-  // Paint each display frame using optical positions from the most recent
-  // decoded video frame; hide boxes immediately when tracking loses them.
+  // Paint the held frame together with the boxes that belong to it.
   useEffect(() => {
     // Keep live capture mounted across routes, but don't paint invisible video.
     if (!active) return;
@@ -1606,7 +1453,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
     let lastUI = 0;
     let lastSaved = 0;
     let lastPerformance = 0;
-    let pausedFrame: { pointer: typeof pointerRef.current; time: number; observation: Observation | null; width: number; height: number; dpr: number } | null = null;
+    let pausedFrame: { pointer: typeof pointerRef.current; time: number; observation: Observation | null; version: number; width: number; height: number; dpr: number } | null = null;
     let playbackSample: { time: number; frames: number } | null = null;
     const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
     const render = (time: number) => {
@@ -1621,8 +1468,9 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const staticFrame = video.paused && !video.seeking && !captureKindRef.current;
         const reviewing = staticFrame && inspectFrames && inspection?.time === video.currentTime;
-        const observation = reviewing ? inspection : latestRef.current;
-        if (staticFrame && pausedFrame?.time === video.currentTime && pausedFrame.observation === observation && pausedFrame.pointer === pointerRef.current &&
+        const observation = reviewing ? inspection : null;
+        const version = resultsRef.current;
+        if (staticFrame && pausedFrame?.time === video.currentTime && pausedFrame.observation === observation && pausedFrame.version === version && pausedFrame.pointer === pointerRef.current &&
             pausedFrame.width === width && pausedFrame.height === height && pausedFrame.dpr === dpr) {
           animation = requestAnimationFrame(render);
           return;
@@ -1635,12 +1483,12 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
           canvas.height = imageHeight;
         }
         const context = canvas.getContext('2d');
-        let projected: LiveTrack[] = [];
         let visibleTracks: PersistentTrack[] = [];
+        let drawnTime: number | null = null;
         let overlayAgeMs: number | null = null;
         if (context) {
           context.clearRect(0, 0, canvas.width, canvas.height);
-          if (observation && video.videoWidth && video.videoHeight &&
+          if ((observation || version) && video.videoWidth && video.videoHeight &&
               !video.seeking && !video.ended &&
               shouldPaintLiveOverlay(
                 captureKindRef.current, time, lastPresentedAtRef.current,
@@ -1652,50 +1500,45 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
             const displayedTime = displayedVideoMediaTime(
               video.currentTime, presentedMediaTimeRef.current, video.paused, video.seeking
             );
-            const tracks = projectLiveTracks(
-              observation.tracks, observation.time, displayedTime, frameWidth, frameHeight
-            ) as PersistentTrack[];
-            // A pause can advance currentTime without presenting new pixels.
-            projected = tracks;
-            const boxTime = presentedMediaTimeRef.current ?? displayedTime;
-            const displayTracks = reviewing ? tracks : boxSmootherRef.current.update(tracks.filter(t => !t.provisional), boxTime);
-            visibleTracks = paintLiveOverlay(context, displayTracks,
+            const held = !staticFrame && !video.paused && showBoxes ? viewRef.current.frame(displayedTime) : undefined;
+            if (held) {
+              const fit = Math.min(canvas.width / frameWidth, canvas.height / frameHeight);
+              context.fillStyle = '#000';
+              context.fillRect(0, 0, canvas.width, canvas.height);
+              context.drawImage(held.canvas, (canvas.width - frameWidth * fit) / 2,
+                (canvas.height - frameHeight * fit) / 2, frameWidth * fit, frameHeight * fit);
+            }
+            drawnTime = held?.time ?? displayedTime;
+            const tracks = observation ? asVehicles(observation.tracks, observation.time) :
+              asVehicles(trackerRef.current.boxesAt(drawnTime), drawnTime);
+            visibleTracks = paintLiveOverlay(context, tracks,
               { width: frameWidth, height: frameHeight }, { width, height, dpr },
-              labelAnchorsRef.current, time, { boxes: showBoxes, labels: showLabels, ids: showIds, inspection: reviewing, pointer: pointerRef.current });
-            if (showBoxes && visibleTracks.length) overlayAgeMs = Math.round(Math.max(0, displayedTime - observation.time) * 1000);
+              labelAnchorsRef.current, time, { boxes: showBoxes, labels: showLabels, inspection: reviewing, pointer: pointerRef.current });
+            if (showBoxes && visibleTracks.length) overlayAgeMs = Math.round(Math.max(0, displayedTime - drawnTime) * 1000);
           }
         }
-        if (!visibleTracks.length) boxSmootherRef.current.clear();
         // Include empty video frames as well as tracked ones: these are vital
         // for measuring false positives and ghost boxes after scene exits.
         if (qualityEnabledRef.current && currentFileRef.current && readyRef.current &&
             video.videoWidth > 0 && video.videoHeight > 0 &&
             !video.paused && !video.ended && !video.seeking) {
           appendQualityFrame(qualityFramesRef.current,
-            presentedMediaTimeRef.current ?? video.currentTime,
+            drawnTime ?? video.currentTime,
             video.videoWidth, video.videoHeight, visibleTracks, overlayAgeMs, showBoxes,
-            {tracked: observation?.tracks ?? [], projected});
+            {tracked: visibleTracks, projected: visibleTracks});
         }
         if (time - lastUI > 250) {
           lastUI = time;
-          if (staticFrame) pausedFrame = { pointer: pointerRef.current, time: video.currentTime, observation, width, height, dpr };
+          if (staticFrame) pausedFrame = { pointer: pointerRef.current, time: video.currentTime, observation, version, width, height, dpr };
           setPosition(video.currentTime);
-          const latestSpeed = fastestVisibleEstimate(visibleTracks);
-          setLiveMaxSpeed(previous => previous === latestSpeed ? previous : latestSpeed);
-          const observed = visibleTracks.filter(track => !track.isPredicted && !track.provisional);
+          const observed = visibleTracks.filter(track => !track.provisional);
+          setVehicles(observed);
           if (paintCountRef.current !== observed.length) {
             paintCountRef.current = observed.length;
             setVisibleCount(observed.length);
           }
-          const classes: Record<string, number> = {};
-          for (const track of observed) classes[track.className] = (classes[track.className] ?? 0) + 1;
-          const key = JSON.stringify(Object.entries(classes).sort(([a], [b]) => a.localeCompare(b)));
-          if (classCountsKeyRef.current !== key) {
-            classCountsKeyRef.current = key;
-            setVisibleClasses(classes);
-          }
         }
-        if (time - lastPerformance >= 1000 && showTelemetry) {
+        if (time - lastPerformance >= 1000 && qualityEnabledRef.current) {
           lastPerformance = time;
           const quality = video.getVideoPlaybackQuality?.();
           const renderedFrames = quality ? quality.totalVideoFrames - quality.droppedVideoFrames : null;
@@ -1718,7 +1561,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
     };
     animation = requestAnimationFrame(render);
     return () => cancelAnimationFrame(animation);
-  }, [active, showBoxes, showLabels, showIds, showTelemetry, url, inspection, inspectFrames]);
+  }, [active, showBoxes, showLabels, url, inspection, inspectFrames]);
 
   function openSources() {
     setError('');
@@ -1786,64 +1629,35 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
     if (paused && ownerId) void activityLedger.flush(ownerId).catch(console.warn);
   }
 
-  const settingsRef = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    const dismiss = (event: Event) => {
-      const panel = settingsRef.current;
-      if (panel?.open && event.target instanceof Node && !panel.contains(event.target)) panel.open = false;
-    };
-    document.addEventListener('pointerdown', dismiss);
-    document.addEventListener('focusin', dismiss);
-    return () => {
-      document.removeEventListener('pointerdown', dismiss);
-      document.removeEventListener('focusin', dismiss);
-    };
-  }, []);
-
   return (
     <div className="vg-page vg-analyze-page">
       <header className="vg-page-header vg-analysis-header">
         <div className="vg-analysis-heading">
           <h1>Live analysis</h1>
         </div>
-        <details className="vg-analysis-advanced" ref={settingsRef}
-          onKeyDown={event => {
-            if (event.key === 'Escape' && event.currentTarget.open) {
-              event.currentTarget.open = false;
-              event.currentTarget.querySelector('summary')?.focus();
+        <div className="vg-analysis-tools">
+          <ModelPicker/>
+          <label className="vg-switch"><input type="checkbox" checked={showBoxes} onChange={event => {
+            if (qualityEnabledRef.current) {
+              // Hidden boxes must never look like a detector failure in a trace.
+              qualityFramesRef.current = [];
+              qualityInferencesRef.current = [];
             }
-          }}>
-          <summary aria-label="Analysis settings" title="Analysis settings"><SlidersHorizontal size={16} aria-hidden="true"/> Analysis settings <ChevronDown size={14} aria-hidden="true"/></summary>
-          <fieldset className="vg-analysis-display">
-            <legend className="sr-only">Display preferences</legend>
-            <label title="Additional model pass over small vehicle clusters, using the same decoded frame. Can reduce inference FPS."><input type="checkbox" checked={enhancedDetail} onChange={e=>setEnhancedDetail(e.target.checked)}/> Extra detail</label>
-            <label><input type="checkbox" checked={showBoxes} onChange={event => {
-              if (qualityEnabledRef.current) {
-                // A visibility change splits the evaluated segment. Never let a
-                // deliberately hidden overlay masquerade as a detector failure.
-                qualityFramesRef.current = [];
-                qualityInferencesRef.current = [];
-              }
-              setShowBoxes(event.target.checked);
-            }}/> Boxes</label>
-            <label><input type="checkbox" checked={showLabels} disabled={!showBoxes} onChange={event => setShowLabels(event.target.checked)}/> Labels</label>
-            {showLabels && <label><input type="checkbox" checked={showIds} disabled={!showBoxes} onChange={event => setShowIds(event.target.checked)}/> Track IDs</label>}
-            <label><input type="checkbox" checked={showTelemetry} onChange={event => setShowTelemetry(event.target.checked)}/> Telemetry</label>
-            {showBoxes && <small>Dashed boxes indicate predicted positions.</small>}
-            {qualityEnabled && <small>{showBoxes ? 'QA trace: keep boxes enabled for a continuous sample.' : 'QA trace paused: enable boxes to start a new sample.'}</small>}
-            {qualityEnabled && !!currentFileRef.current && !!qualityFramesRef.current.length &&
-              <button type="button" onClick={downloadQualityTrace} className="vg-secondary">
-                Download QA trace ({qualityFramesRef.current.length})
-              </button>}
-            {tabCaptureActive && <label>
-              <input type="checkbox" checked={keepTabConnected} onChange={event => {
-                const enabled = event.target.checked;
-                setKeepTabConnected(enabled);
-                if (ownerId) localStorage.setItem('visionguard:keep-tab-on-navigation:' + ownerId, enabled ? 'yes' : 'no');
-              }}/> Keep tab sharing on other workspace pages
-            </label>}
-          </fieldset>
-        </details>
+            setShowBoxes(event.target.checked);
+          }}/> Boxes</label>
+          <label className="vg-switch"><input type="checkbox" checked={showLabels} disabled={!showBoxes} onChange={event => setShowLabels(event.target.checked)}/> Labels</label>
+          {tabCaptureActive && <label className="vg-switch">
+            <input type="checkbox" checked={keepTabConnected} onChange={event => {
+              const enabled = event.target.checked;
+              setKeepTabConnected(enabled);
+              if (ownerId) localStorage.setItem('visionguard:keep-tab-on-navigation:' + ownerId, enabled ? 'yes' : 'no');
+            }}/> Keep sharing on other pages
+          </label>}
+          {qualityEnabled && !!currentFileRef.current && !!qualityFramesRef.current.length &&
+            <button type="button" onClick={downloadQualityTrace} className="vg-secondary">
+              Download QA trace ({qualityFramesRef.current.length})
+            </button>}
+        </div>
       </header>
 
       <input ref={inputRef} type="file" accept="video/*,.mp4,.webm,.mov,.mkv" className="hidden"
@@ -1862,9 +1676,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
       {url && <div className="vg-analysis-sourcebar">
         <span className="vg-active-source" title={filename}><Film size={16} aria-hidden="true"/><strong>{filename}</strong></span>
         <div className="vg-analysis-source-actions">
-          <RoadCalibrationControl key={url+':'+filename+':'+generationRef.current} video={() => videoRef.current}
-          value={roadCalibration} onChange={changeCalibration} disabled={!readyVideo}/>
-          {!capture && <button type="button" className="vg-secondary vg-inspect-toggle" aria-label="Scan paused frames"
+          {qualityEnabled && !capture && <button type="button" className="vg-secondary vg-inspect-toggle" aria-label="Scan paused frames"
             aria-pressed={inspectFrames} title="Scan paused frames with extra detail"
             onClick={() => {
               if (!inspectFrames) { videoRef.current?.pause(); setShowBoxes(true); }
@@ -1897,7 +1709,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         <AlertTriangle size={18} className="shrink-0" /><span>{error}</span>
       </div>}
 
-      <div className={'vg-analysis-grid' + (showTelemetry ? '' : ' vg-analysis-grid-wide')}>
+      <div className="vg-analysis-grid">
       <section id="vg-analysis-player" className="vg-panel vg-analysis-player-card overflow-hidden" aria-label="Video analysis player" data-detector={detector}>
         <CompositePlayer frameRef={playerRef} videoRef={videoRef} source={url} capture={capture}
           ready={readyVideo} playing={playing} analysisPaused={analysisPaused} position={position} duration={duration}
@@ -1976,8 +1788,10 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
                 onSeeking={resetTracks}
                 onEnded={() => {
                   setPlaying(false);
-                  latestRef.current = null;
+                  resultsRef.current = 0;
+                  viewRef.current.clear();
                   setVisibleCount(0);
+                  setVehicles([]);
                   if (ownerId) void activityLedger.flush(ownerId).catch(console.warn);
                 }}
                 onError={() => {
@@ -2018,9 +1832,10 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         {sampleActive && <p className="vg-sample-credit">Sample footage by Kathinka Engels · <a href="https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm">CC BY 4.0</a></p>}
       </section>
 
-      {showTelemetry && <LiveTelemetry frameClasses={inspectFrames && !playing ? inspection?.tracks.map(t => t.className) : undefined} detections={detectionCount} tracks={visibleCount}
-        classes={visibleClasses} calibrated={Boolean(roadCalibration)} fastest={liveMaxSpeed} frames={analyzedFrames}
-        provider={provider} fallbackReason={fallbackReason} latency={inferenceMs} {...performanceStats}/>}
+      <LiveTelemetry vehicles={inspectFrames && !playing ? inspection?.tracks ?? [] : vehicles}
+        sampled={resultsRef.current > 0 || Boolean(inspection)}
+        diagnostics={qualityEnabled ? { frames: analyzedFrames, provider, fallbackReason, latency: inferenceMs,
+          detections: detectionCount, tracks: visibleCount, ...performanceStats } : undefined}/>
       </div>
 
       <details id="vg-analysis-details" className="vg-analysis-details vg-storage-disclosure">
@@ -2113,10 +1928,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
           </div>
           <div className="vg-storage-notice">
             <Info size={17} aria-hidden="true" />
-            <p><strong>About detection accuracy</strong>
-              {roadCalibration ? 'Speed estimates use the selected measured road rectangle. Recalibrate after any camera movement.' : 'Speed estimates use image motion and are uncalibrated.'}
-              {' '}Potential high-speed and stationary-vehicle events require human review.
-              Crash, helmet and signal violations cannot be verified by this vehicle model.
+            <p>Speeds are estimates from the picture, not measurements. Flags need your review.
             </p>
           </div>
         </div>

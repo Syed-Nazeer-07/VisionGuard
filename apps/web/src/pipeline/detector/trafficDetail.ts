@@ -10,23 +10,12 @@ export function reviewCrops(width: number, height: number): DetailCrop[] {
   return [0, height - h].flatMap(y => [0, width - w].map(x => ({x, y, width:w, height:h})));
 }
 
-/** Look more closely at a cluster of small vehicle candidates, not an
- * arbitrary fixed sky/road crop. A full-frame pass always remains primary. */
-export function chooseTrafficDetail(boxes: readonly BoundingBox[],width:number,height:number):DetailCrop|null {
-  if(!(width>=320&&height>=180))return null;
-  const small=boxes.filter(b=>Math.max(b.w,b.h)<Math.max(width,height)*.075 &&
-    b.prob>=.20 && b.x>=0&&b.x<=width&&b.y>=0&&b.y<=height);
-  if(!small.length)return null;
-  // Densest localized group, deterministic tie-break on total confidence.
-  const cropWidth=Math.round(width*.52),cropHeight=Math.round(height*.52);
-  let best:DetailCrop|null=null,bestScore=-Infinity;
-  for(const anchor of small){
-    const x=Math.round(Math.max(0,Math.min(width-cropWidth,anchor.x-cropWidth/2)));
-    const y=Math.round(Math.max(0,Math.min(height-cropHeight,anchor.y-cropHeight/2)));
-    const score=small.reduce((sum,b)=>sum+(b.x>x+8&&b.x<x+cropWidth-8&&b.y>y+8&&b.y<y+cropHeight-8?1+b.prob:0),0);
-    if(score>bestScore){bestScore=score;best={x,y,width:cropWidth,height:cropHeight};}
-  }
-  return best;
+/** A second, closer look at one side of the far field. Turns alternate, so
+ * distant vehicles on both sides are seen at nearly twice the resolution. */
+export function sweepCrop(width:number,height:number,turn:number):DetailCrop|null {
+  if(!(width>=320&&height>=180&&Number.isFinite(width+height)))return null;
+  const w=Math.round(width*.55),h=Math.round(height*.75);
+  return {x:turn%2?width-w:0,y:0,width:w,height:h};
 }
 
 /** Keep the global view; prefer well-localized detail only in confidently
@@ -48,7 +37,7 @@ export function fuseTrafficDetail(full:readonly BoundingBox[], detail:readonly B
       // Prefer the higher resolution observation if equally or more confident.
       // Keep the better whole-vehicle box when the crop produced a fragment.
       if(box.prob>=Math.max(.43,result[found].prob-.04)) result[found]=box;
-    } else if(box.prob>=.48 && !result.some(existing=>getIOU(existing,box)>.60)){
+    } else if(box.prob>=.43 && !result.some(existing=>getIOU(existing,box)>.60)){
       // New detections must pass a stronger gate than track recovery.
       used.add(result.length);result.push(box);
     }

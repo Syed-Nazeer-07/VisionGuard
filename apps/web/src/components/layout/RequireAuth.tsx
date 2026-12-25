@@ -20,9 +20,9 @@ export function RequireAuth() {
   if (!initialized) {
     return (
       <div className="flex-1 min-h-[50vh] flex flex-col items-center justify-center p-6 text-center">
-        <div className="inline-flex items-center gap-2 text-slate-500 text-xs font-medium">
-          <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
-          <span>Verifying workspace session...</span>
+        <div className="inline-flex items-center gap-2 text-[var(--vg-subtext)] text-sm font-medium">
+          <Loader2 className="w-4 h-4 animate-spin" />
+          <span>Loading your workspace…</span>
         </div>
         {isStalled && (
           <div className="mt-4 flex items-center gap-3 text-xs text-slate-600">
@@ -33,17 +33,16 @@ export function RequireAuth() {
                 // initialized=true would incorrectly bypass verification.
                 window.location.reload()
               }}
-              className="text-indigo-600 hover:text-indigo-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
+              className="vg-text-link font-semibold inline-flex items-center gap-1 cursor-pointer"
             >
               <RefreshCw className="w-3 h-3" /> Reload
             </button>
-            <span className="text-slate-300">·</span>
             <Link
               to="/login"
               state={{ from: location }}
-              className="text-slate-600 hover:text-slate-900 underline"
+              className="vg-text-link underline"
             >
-              Sign In
+              Sign in
             </Link>
           </div>
         )}

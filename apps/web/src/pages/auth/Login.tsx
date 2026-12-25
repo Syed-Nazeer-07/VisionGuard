@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { ArrowUpRight, LockKeyhole, Mail, User } from 'lucide-react';
+import { Check, LockKeyhole, Mail, User } from 'lucide-react';
 import { supabase, supabaseConfig } from '../../lib/supabase';
 import { checkGoogleProvider } from '../../services/googleAuthAvailability';
 import { useAuthStore } from '../../store/auth';
@@ -21,6 +21,16 @@ const signupSchema = z.object({
   password: z.string().min(8, 'Use at least 8 characters'),
   confirmPassword: z.string(),
 }).refine(data => data.password === data.confirmPassword, { path: ['confirmPassword'], message: 'Passwords do not match' });
+
+/** What went wrong and what to do about it, in place of the service's wording. */
+export function signInMessage(reason: unknown) {
+  const message = reason instanceof Error ? reason.message : '';
+  if (/invalid login credentials/i.test(message)) return "That email and password don't match. Try again, or reset your password.";
+  if (/already (been )?registered|already exists/i.test(message)) return 'An account with this email already exists. Sign in instead.';
+  if (/rate limit|too many requests|for security purposes/i.test(message)) return 'Too many attempts. Wait a minute, then try again.';
+  if (/failed to fetch|network|load failed/i.test(message)) return "Couldn't reach the sign-in service. Check your connection and try again.";
+  return message || 'Could not continue. Try again.';
+}
 
 function GoogleIcon() {
   return <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18">
@@ -42,6 +52,11 @@ function CredentialsForm({ signup }: { signup: boolean }) {
   const emailDefault = typeof location.state?.email === 'string' ? location.state.email : '';
   const login = useForm<z.infer<typeof loginSchema>>({ resolver: zodResolver(loginSchema), defaultValues: { email: emailDefault } });
   const registration = useForm<z.infer<typeof signupSchema>>({ resolver: zodResolver(signupSchema), defaultValues: { email: emailDefault } });
+  const [password, confirmation] = registration.watch(['password', 'confirmPassword']);
+  const rules = [
+    { met: (password?.length ?? 0) >= 8, label: 'At least 8 characters' },
+    { met: !!confirmation && password === confirmation, label: 'Both passwords match' },
+  ];
   const [callbackError, setCallbackError] = useState(() => parseEmailCallback(new URL(window.location.href)).failed);
 
   useEffect(() => {
@@ -87,7 +102,7 @@ function CredentialsForm({ signup }: { signup: boolean }) {
         else setCallbackError(false);
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not continue. Try again.');
+      setError(signInMessage(reason));
     } finally { setBusy(null); }
   }
 
@@ -105,7 +120,7 @@ function CredentialsForm({ signup }: { signup: boolean }) {
       if (error) throw error;
     } catch (reason) {
       try { sessionStorage.removeItem('visionguard:oauth-return'); } catch { /* Storage may be disabled. */ }
-      setError(reason instanceof Error ? reason.message : 'Could not start Google sign-in.');
+      setError(signInMessage(reason));
       setBusy(null);
     }
   }
@@ -122,13 +137,16 @@ function CredentialsForm({ signup }: { signup: boolean }) {
       <AuthField id={signup ? 'signup-email' : 'login-email'} label="Email address" icon={Mail} type="email"
         autoComplete="username" placeholder="you@example.com" {...emailField} error={credentialsFields.errors.email?.message}/>
       <AuthField id={signup ? 'signup-password' : 'login-password'} label="Password" icon={LockKeyhole} type="password"
-        autoComplete={signup ? 'new-password' : 'current-password'} hint={signup ? 'Use at least 8 characters.' : undefined}
-        {...passwordField} error={credentialsFields.errors.password?.message}/>
+        autoComplete={signup ? 'new-password' : 'current-password'} {...passwordField} error={credentialsFields.errors.password?.message}/>
       {signup ? <AuthField id="signup-confirmPassword" label="Confirm password" icon={LockKeyhole} type="password"
         autoComplete="new-password" {...registration.register('confirmPassword')} error={registration.formState.errors.confirmPassword?.message}/>
         : <Link to="/forgot-password" className="vg-auth-forgot">Forgot password?</Link>}
+      {signup && <ul className="vg-auth-rules" aria-label="Password rules">
+        {rules.map(rule => <li key={rule.label} data-met={rule.met}><Check size={14} aria-hidden="true"/>{rule.label}
+          <span className="sr-only">{rule.met ? ', done' : ', not yet'}</span></li>)}
+      </ul>}
       <button type="submit" className="vg-primary" disabled={busy !== null}>
-        {busy === 'email' ? 'Please wait…' : signup ? 'Create account' : 'Sign in'} <ArrowUpRight size={16}/>
+        {busy === 'email' ? (signup ? 'Creating account…' : 'Signing in…') : signup ? 'Create account' : 'Sign in'}
       </button>
     </form>
     <div className="vg-auth-divider">or</div>

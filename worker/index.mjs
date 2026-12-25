@@ -7,6 +7,12 @@
 export const MODEL_ROUTE = '/api/model/yolo11s.onnx';
 export const MODEL_UPSTREAM =
   'https://huggingface.co/SyedNazeer07/visionguard-yolo11s/resolve/main/yolo11s.onnx';
+/** The small model for devices without graphics acceleration. */
+export const FAST_MODEL_ROUTE = '/api/model/yolo11n.onnx';
+const UPSTREAMS = new Map([
+  [MODEL_ROUTE, MODEL_UPSTREAM],
+  [FAST_MODEL_ROUTE, 'https://huggingface.co/SyedNazeer07/visionguard-yolo11s/resolve/main/yolo11n.onnx'],
+]);
 
 const errorHeaders = {
   'content-type': 'text/plain; charset=utf-8',
@@ -20,7 +26,8 @@ const errorHeaders = {
  */
 export async function modelResponse(request, upstreamFetch = fetch) {
   const url = new URL(request.url);
-  if (url.pathname !== MODEL_ROUTE) return null;
+  const source = UPSTREAMS.get(url.pathname);
+  if (!source) return null;
   if (url.search) {
     return new Response('Model URL does not accept query parameters.', {
       status: 400, headers: errorHeaders,
@@ -34,17 +41,17 @@ export async function modelResponse(request, upstreamFetch = fetch) {
 
   let upstream;
   try {
-    upstream = await upstreamFetch(MODEL_UPSTREAM, {
+    upstream = await upstreamFetch(source, {
       method: request.method, redirect: 'follow',
       headers: { accept: 'application/octet-stream' },
     });
   } catch {
-    return new Response('Public Hugging Face YOLO11s model is temporarily unreachable.', {
+    return new Response('Public Hugging Face model is temporarily unreachable.', {
       status: 502, headers: errorHeaders,
     });
   }
   if (!upstream.ok) {
-    return new Response('Public YOLO11s model download failed (upstream HTTP ' +
+    return new Response('Public model download failed (upstream HTTP ' +
       upstream.status + ').', { status: 502, headers: errorHeaders });
   }
 

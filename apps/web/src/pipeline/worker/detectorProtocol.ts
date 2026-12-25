@@ -43,6 +43,8 @@ export type DetectorEvent =
   | {
       type: 'result'; requestId: number; generation: number; mediaTime: number; tracks: LiveTrack[];
       detectionCount: number; inferenceMs: number; provider: string; detections?: BoundingBox[];
+      /** Includes weak boxes that may only sustain an existing vehicle. */
+      candidates?: BoundingBox[];
       preprocessMs: number; modelRunMs: number; postprocessMs: number;
     }
   | { type: 'skipped'; requestId: number; generation: number }

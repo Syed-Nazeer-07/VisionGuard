@@ -739,7 +739,7 @@ export default function VideoReview({ videoId: propVideoId, onBack, showSidebar 
                   <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
                   <div>
                     <div className="text-sm font-bold text-amber-900">This video has not been analyzed yet</div>
-                    <div className="text-xs text-amber-700 mt-0.5">Run vehicle detection and tracking to generate traffic insights, trajectory overlays, and incident reports.</div>
+                    <div className="text-xs text-amber-700 mt-0.5">Run vehicle detection and tracking to see vehicle tracks and incidents.</div>
                   </div>
                 </div>
                 <Link
@@ -1042,7 +1042,7 @@ export default function VideoReview({ videoId: propVideoId, onBack, showSidebar 
           <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-slate-200" onClick={e => e.stopPropagation()}>
             <div className="flex justify-between items-center mb-4">
               <h3 className="font-bold text-slate-900 text-lg capitalize">{(selectedEvidence.file_type || 'Violation evidence').replace(/_/g, ' ')}</h3>
-              <button onClick={() => setSelectedEvidence(null)} className="text-slate-400 hover:text-slate-600 font-bold text-lg">✕</button>
+              <button onClick={() => setSelectedEvidence(null)} className="text-slate-400 hover:text-slate-600 font-bold text-lg" aria-label="Close">Close</button>
             </div>
             <div className="rounded-xl overflow-hidden bg-slate-950 border border-slate-200 mb-4 max-h-[60vh] flex items-center justify-center min-h-[120px]">
               {data?.evidenceUrls[selectedEvidence.id] ? (
