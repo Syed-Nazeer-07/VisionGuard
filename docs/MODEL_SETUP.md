@@ -26,6 +26,10 @@ Cloudflare production build also uses a version-matched public jsDelivr
 ONNX Runtime WASM asset to avoid Cloudflare's 25 MiB per-file limit.
 That CDN is a runtime dependency and must be reachable for inference.
 
+## Optional fast model
+
+Place `yolo11n.onnx` beside `yolo11s.onnx` (locally or on the same host). The app then offers **Auto, Fast and Balanced**. Fast is smaller and misses more small or dark vehicles.
+
 ## Model export tools (build-time only)
 
 The manual `.github/workflows/export-onnx-model.yml` workflow can export a

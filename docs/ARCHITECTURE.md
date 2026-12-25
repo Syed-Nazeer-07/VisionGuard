@@ -30,8 +30,9 @@ The root `package.json` is a small npm workspace. The web app lives under
 2. `RealtimeAnalyze.tsx` manages playback, media-frame timing and the UI.
 3. The browser worker loads a compatible YOLO11s ONNX model through ONNX
    Runtime Web (WebGPU when available, WASM fallback when supported).
-4. The browser tracking pipeline associates detections, computes **uncalibrated
-   visual motion estimates**, and paints overlays aligned to source frames.
+4. One tracker per feed (`pipeline/tracker/feedTracker.ts`) owns each vehicle's
+   identity, box, type and **uncalibrated speed estimate**. The picture is shown
+   slightly late so each frame is drawn with the boxes that belong to it.
 5. Local, account-scoped activity records supply the app's overview, history,
    analytics, incident review and reports.
 6. Explicit user choice controls retaining the original on the device and

@@ -15,10 +15,3 @@ Start with the [project README](../README.md), then choose the guide relevant to
 | [Tracking evaluation](BROWSER_TRACKING_EVALUATION.md) | Reproducible measurement and annotated examples |
 | [Release checklist](RELEASE_CHECKLIST.md) | Remaining validation and quality gates |
 | [Media credits](MEDIA_CREDITS.md) | Attribution and known licensing gaps |
-
-## Historical verification
-
-These reports describe specific earlier builds, not the current production state. Historical UI captures are linked to immutable Git snapshots instead of duplicated in the current tree.
-
-- [Overhaul verification](VISIONGUARD_OVERHAUL_QA.md)
-- [Product modernization acceptance](MODERNIZATION_ACCEPTANCE.md)

@@ -43,7 +43,7 @@ preview if the browser paused it.
 **Stall handling:** VisionGuard only draws live vehicle boxes when the
 captured tab/camera has delivered a recent decoded frame. A muted, buffering
 or frozen video no longer displays stale detections as if they were live.
-After a prolonged frame gap or media-clock restart, optical tracks,
+After a prolonged frame gap or media-clock restart, tracks,
 approximate speed estimates and unfinished incident streaks are reset;
 the signed-in analysis session and already-used vehicle IDs remain.
 It may take another YOLO inference to reacquire vehicles once playback

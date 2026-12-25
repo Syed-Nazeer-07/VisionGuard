@@ -25,8 +25,7 @@ In **Settings → Build → Build Variables and Secrets**, add the *build-time*
 settings:
 
 - `NODE_VERSION=22`
-- `VITE_SUPABASE_URL=https://wpkwxlhwjkgtvyersust.supabase.co`
-  (if you are using the existing staging project)
+- `VITE_SUPABASE_URL=https://YOUR-PROJECT.supabase.co`
 - `VITE_SUPABASE_ANON_KEY` — your **public** Supabase publishable key
 - `VITE_VIDEO_STORAGE_PROVIDER=b2`
 - `VITE_YOLO_MODEL_URL=https://huggingface.co/SyedNazeer07/visionguard-yolo11s/resolve/main/yolo11s.onnx`
@@ -172,15 +171,9 @@ Configuration**, set that site's URL and allow:
 - Localhost:3000 equivalents, only if needed for local development
 
 For Google OAuth, the Google Cloud Web Client must authorize **Supabase's**
-callback, not the frontend login route. The staging project uses:
-
-~~~text
-https://wpkwxlhwjkgtvyersust.supabase.co/auth/v1/callback
-~~~
-
-The Google provider in Supabase must also be enabled with its server-side
-client ID and secret. See [Google sign-in guide](GOOGLE_SIGN_IN.md).
-The staging project previously returned **provider is not enabled**.
+callback (`https://YOUR-PROJECT.supabase.co/auth/v1/callback`), not the
+frontend login route. The Google provider in Supabase must also be enabled with
+its server-side client ID and secret. See [Google sign-in guide](GOOGLE_SIGN_IN.md).
 
 ## 5. Deploy and verify
 

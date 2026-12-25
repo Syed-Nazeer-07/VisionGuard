@@ -15,7 +15,7 @@ and on the target Windows/Edge computer before promoting the release.
 | Fullscreen | Fullscreen player includes video **and** overlay; Escape exits |
 | Scene exits | Boxes disappear promptly; quantify lingering frames after annotated exits using [browser QA](BROWSER_TRACKING_EVALUATION.md) |
 | YouTube tab | No URL form; select **Analyze tab** and approve an existing YouTube tab; capture survives focus changes |
-| Tab stalls and resumes | Muted, paused, frozen captures hide stale boxes; old optical IDs and incident streaks reset across long gaps; detection reacquires live vehicles |
+| Tab stalls and resumes | Muted, paused, frozen captures hide stale boxes; old tracks and incident streaks reset across long gaps; detection reacquires live vehicles |
 | Extended live capture | At least 30 minutes on Edge/Chrome without growing GPU memory or leaking browser capture permission; verify actual decoded frames and CPU/GPU usage |
 | Capture privacy | Global Stop button ends sharing; webcam releases on page hide |
 | Live session history | Tracks persist across dashboard, history, analytics and reports |
@@ -37,45 +37,19 @@ and on the target Windows/Edge computer before promoting the release.
 | Account switching | Account settings, video/capture state and tracked history do not leak between users |
 | Device performance | Sustainable inference speed verified on Surface Laptop 7 / Windows ARM |
 | Report clarity | Speed labels explicitly say **uncalibrated**, with no claim of measured road speed or verified offence |
-| Overlay label stability | Same vehicle ID keeps a stable above/inside anchor through normal motion; adjacent detections must not cause labels to jump or flicker. Full and compact labels both keep ID and estimated speed (or a clear dash when unknown) |
 | Count consistency | Dashboard, History, Analytics and Reports count repeated track IDs consistently, excluding one-frame noise while preserving raw candidate evidence; inspect ID-switch inflation separately |
 | Cloudflare Workers/Pages | Production build guard, Hugging Face model/CORS, version-matched external ONNX Runtime WASM, security headers and 25 MiB limit validated on deployed HTTPS site |
 | Deployment | HTTPS, secure server-side B2 credentials, RLS, rate limits and backup/recovery policy verified |
 
 Follow the [Cloudflare Workers deployment guide](CLOUDFLARE_PAGES.md) for the precise GitHub, public Hugging Face model, OAuth and release settings. Deploying the frontend does not enable Google OAuth or guarantee model reachability.
 
-## Connected staging database review (7 November 2026)
-
-The connected `visionguard-staging` Supabase project has the analysis-history tables
-and row-level security enabled on the public application tables checked. The
-following advisor findings still require production-readiness review:
-
-- **Role lookup:** `public.auth_user_role()` is a `SECURITY DEFINER` function
-  used by many access-control policies. It reads the role only for
-  `auth.uid()` from `public.profiles`, excluding disabled accounts. The
-  advisor flags its `authenticated` EXECUTE permission; do **not** blindly
-  revoke it, as doing so would break dependent policies. Audit the function,
-  grants and policy dependencies before changing authorization.
-- **Password protection:** Enable leaked-password protection in Supabase Auth
-  where supported and appropriate. It was reported as disabled in staging.
-- **Query optimization:** The advisor found 29 authentication/RLS function
-  initialization warnings and 16 multiple-permissive-policy warnings. Review
-  policy behavior and query plans before restructuring; do not weaken RLS to
-  remove a warning. See the [RLS optimization guide](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select).
-- **Index review:** 27 unindexed foreign keys and 27 unused-index notices were
-  reported. Prioritize indexes on measured hot paths; unused-index findings
-  on a lightly populated staging database do not prove an index is unnecessary.
-
-These checks are a staging snapshot, **not** proof that deployment, B2 upload,
-auth recovery, YouTube capture, or real-world tracking accuracy are validated.
-
 ## Known release limitations
 
 - Browser object detection is not a certified traffic-enforcement system.
-- Camera calibration is not supplied; screen-derived km/h values are estimates.
+- Camera calibration is not supplied; displayed km/h values are rough estimates.
 - The automatic candidate rules cover only sustained high optical speed estimates and long stationary vehicles amid moving traffic; they are not confirmed speeding, obstructions or accidents.
-- License-plate OCR, verified automatic speeding/helmet violations, and
-  simultaneous multi-camera inference are **future features**, not part of v1.
+- License-plate OCR and verified automatic speeding or helmet violations are
+  not part of v1.
 - Capturing a YouTube tab requires permission on each new browser session.
 - B2 remote playback/analysis needs correct signed URL, GET/Range/CORS and
   browser-decodable video.

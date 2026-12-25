@@ -2,75 +2,81 @@
   <img src="apps/web/public/brand-mark.svg" width="72" alt="VisionGuard logo" />
 
   <h1>VisionGuard</h1>
-  <p><strong>Traffic video analysis, directly in the browser.</strong></p>
-  <p>Inspect recordings, track vehicles across frames, and turn observations into reviewable session records.</p>
+  <p><strong>Traffic video analysis that runs in your browser.</strong></p>
+  <p>Detect and follow cars, trucks, buses and motorcycles on live cameras or your own recordings.</p>
   <p><a href="https://visionguard.syednazeerofficial2007.workers.dev/">Live application</a> &nbsp;·&nbsp; <a href="#getting-started">Quick start</a> &nbsp;·&nbsp; <a href="docs/README.md">Documentation</a></p>
-  <p><sub>React · TypeScript · YOLO11s · ONNX Runtime Web · Supabase</sub></p>
   <a href="https://github.com/Syed-Nazeer-07/VisionGuard/actions/workflows/ci.yml"><img alt="Main branch CI" src="https://github.com/Syed-Nazeer-07/VisionGuard/actions/workflows/ci.yml/badge.svg?branch=main" /></a>
 </div>
 
----
+![VisionGuard landing page](docs/images/landing.jpg)
 
-## What VisionGuard does
+## Live monitoring
 
-VisionGuard is a browser-first computer vision workspace for examining authorized traffic footage. A YOLO11s ONNX detector runs in a dedicated web worker; optical tracking maintains session-level vehicle IDs between detector observations. The interface brings video playback, overlays, incident review and reporting together without requiring a persistent Python inference server.
+Four public traffic cameras side by side, each with its own vehicle tracking, counts and estimated speeds.
 
-| Analyze | Review | Report |
-| --- | --- | --- |
-| Local video, camera or a permission-granted browser tab | Track observations, flag incidents and review candidates | Explore session history and export PDF or CSV findings |
+![Four live cameras with tracked vehicles](docs/images/live-monitoring.jpg)
 
-> [!IMPORTANT]
-> VisionGuard is a functional release candidate, not a validated traffic enforcement system. Preliminary [footage evaluations](docs/VISIONGUARD_OVERHAUL_QA.md) found substantial missed detections and localization errors. Speed estimates and review flags are not verified road speeds or confirmed offences.
+<sub>Camera images: <a href="https://www.arcgis.com/home/item.html?id=c4063f200a7b4da5826e2ac86c677cf5">Iowa DOT</a>, CC BY 4.0.</sub>
 
-## Capabilities
+## Live analysis
 
-| Area | Functionality |
+Open a video file, a camera or a browser tab you choose to share. Vehicles are boxed, counted by type and listed beside the player.
+
+![A motorway recording with vehicles boxed and listed](docs/images/live-analysis.jpg)
+
+<sub>Sample footage: <a href="https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm">Kathinka Engels</a>, CC BY 4.0.</sub>
+
+## Features
+
+| Area | What you get |
 | --- | --- |
-| Live monitoring | Four agency-published live HLS feeds, automatic playback, browser-side vehicle detection overlays and camera-scoped track IDs |
-| Video analysis | Vehicle classification, tracking overlays, seeking, playback speed, cached tiled frame inspection and synchronized fullscreen |
-| Analytics | Session history, repeatedly observed track IDs, class distribution and recorded observations |
-| Incident review | Automatic review candidates, manual flags and reviewed/dismissed/reopened states |
-| Reports | Session and vehicle PDF/CSV exports; incident-review CSV |
-| Data controls | Account-scoped local metadata, optional cloud synchronization and explicit original-video retention |
-| Workspace | Responsive navigation, light/dark/system appearance and account settings |
+| Live monitoring | Four live HLS cameras, a camera picker per tile, fullscreen and automatic reconnect |
+| Live analysis | Local video, device camera or shared browser tab; boxes and labels on or off |
+| History | Saved analysis sessions for your account |
+| Incidents | Automatic review candidates and manual flags that you can review, dismiss or reopen |
+| Analytics and reports | Vehicle totals and class mix, with PDF and CSV export |
+| Models | Auto, Fast (YOLO11n) or Balanced (YOLO11s) |
+| Accounts | Email or Google sign-in, roles, and light or dark theme |
 
-See [tracking and startup checks](docs/TRACKING_CHECKS.md) for measured results and known limits. Live analysis handles one video source at a time. [Live monitoring](docs/LIVE_MONITORING.md) is a separate four-camera traffic view which shares one model runtime and isolates vehicle tracking per feed. It does not scrape streams or download YouTube videos. Tab capture requires user consent.
+Detection runs on your own device with WebGPU, or WASM where WebGPU is unavailable. Footage is not uploaded unless you choose to save a video to cloud storage.
 
-## Engineering highlights
+## Limits
 
-- **Browser-side inference:** WebGPU where supported, with a WASM fallback; detection does not require uploading original footage.
-- **Runtime separation:** video playback, inference, tracking and persistent session data have independent responsibilities.
-- **Local-first records:** IndexedDB stores analysis metadata; Supabase synchronization and original-video storage are optional.
+VisionGuard is a portfolio project and a release candidate, not a traffic enforcement system.
 
-## Architecture
+- Small, distant, dark or glare-lit vehicles are often missed, so night results are much weaker than daytime ones.
+- Speeds come from a single uncalibrated camera. They are rough estimates and can be far from the true speed.
+- A road sign or other object can occasionally be boxed as a vehicle.
+- Live cameras belong to Iowa DOT. They can be slow, offline, dark or re-aimed.
+- Review flags are not confirmed offences.
+
+## How it works
 
 ```mermaid
 flowchart LR
-    A[Recording / camera / shared tab] --> B[Browser video player]
-    B --> C[YOLO11s ONNX worker]
-    C --> D[Vehicle tracking and overlay]
-    D --> E[Account-scoped session ledger]
-    E --> F[History / analytics / review / reports]
-    E --> G[IndexedDB]
-    E -. Optional metadata sync .-> H[Supabase]
-    B -. Explicit video upload .-> I[Backblaze B2]
+    A[Camera / recording / shared tab] --> B[Video player]
+    B --> C[YOLO11 ONNX worker]
+    C --> D[One tracker per feed]
+    D --> E[Boxes drawn on a slightly delayed picture]
+    D --> F[Session history, incidents and reports]
+    F --> G[IndexedDB]
+    F -. optional sync .-> H[Supabase]
 ```
+
+The picture is held back briefly so that each frame can be drawn with the boxes that belong to it.
 
 | Layer | Technology |
 | --- | --- |
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS |
-| Inference | YOLO11s, ONNX Runtime Web, Web Workers, optical tracking |
-| Identity and metadata | Supabase Auth, PostgreSQL, row-level security |
-| Local persistence | IndexedDB |
-| Optional original-video storage | Backblaze B2 via authenticated Supabase Edge Functions |
+| Frontend | React 19, TypeScript, Vite |
+| Inference | YOLO11, ONNX Runtime Web, Web Workers |
+| Accounts and data | Supabase Auth and PostgreSQL with row-level security, IndexedDB |
+| Optional video storage | Backblaze B2 through Supabase Edge Functions |
 | Hosting | Cloudflare Workers |
-| Quality | Vitest, Oxlint, browser smoke tests, tracking evaluation and GitHub Actions |
-
-See the [architecture guide](docs/ARCHITECTURE.md) for runtime boundaries and compatibility details.
+| Checks | Vitest, Oxlint, Chrome smoke tests and GitHub Actions |
 
 ## Getting started
 
-**Requirements:** Git, Node.js 22, npm and a modern Chromium browser (Chrome or Edge recommended).
+You need Git, Node.js 22 and a recent Chrome or Edge.
 
 ```bash
 git clone https://github.com/Syed-Nazeer-07/VisionGuard.git
@@ -81,19 +87,9 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-### Configure detection
+**Model.** Weights are not committed. Put a compatible YOLO11s ONNX export at `apps/web/public/models/yolo11s.onnx`, or set `VITE_YOLO_MODEL_URL` in `apps/web/.env.local`. See [model setup](docs/MODEL_SETUP.md).
 
-The model weights are not committed. Provide a compatible, appropriately licensed YOLO11s ONNX export at:
-
-```text
-apps/web/public/models/yolo11s.onnx
-```
-
-Alternatively set a public HTTPS model URL with `VITE_YOLO_MODEL_URL` in `apps/web/.env.local`. Review the [model setup and validation guide](docs/MODEL_SETUP.md) before choosing an export. Without compatible weights, the interface can load but inference cannot run.
-
-### Configure authentication and optional cloud services
-
-Copy `apps/web/.env.example` to `apps/web/.env.local` and set the public browser configuration:
+**Accounts and cloud.** Copy `apps/web/.env.example` to `apps/web/.env.local` and add your public Supabase values:
 
 ```env
 VITE_SUPABASE_URL=https://YOUR-PROJECT.supabase.co
@@ -101,11 +97,9 @@ VITE_SUPABASE_ANON_KEY=YOUR_PUBLIC_PUBLISHABLE_KEY
 VITE_VIDEO_STORAGE_PROVIDER=b2
 ```
 
-Without valid Supabase configuration, the local demo adapter is available; sample records are not genuine analysis results. Configured cloud synchronization requires the database migrations and access policies. Optional B2 upload requires separate server-side credentials and storage configuration.
+Without them the app uses a local demo adapter with sample records. Never put service-role keys, OAuth secrets or B2 keys in browser variables or commits.
 
-Never expose service-role keys, OAuth client secrets or B2 application keys in browser variables or commits.
-
-## Development and verification
+## Development
 
 ```bash
 npm run lint
@@ -116,38 +110,22 @@ npm run test:tracking-eval
 npm run test:deploy
 ```
 
-CI also verifies public navigation and responsive layout in Chrome. The production build is `npm run build:pages`; follow the [Cloudflare deployment guide](docs/CLOUDFLARE_PAGES.md) for the required environment settings.
-
-A green build is not a guarantee of detection accuracy, live model availability, authentication, or successful production storage operations. See the [release checklist](docs/RELEASE_CHECKLIST.md) and [tracking evaluation guide](docs/BROWSER_TRACKING_EVALUATION.md).
-
-## Repository structure
-
 ```text
-apps/web/          Browser application, inference worker and tests
-worker/            Cloudflare Worker and routing tests
-supabase/          Database migrations, edge functions and auth templates
-scripts/           Build checks, model tools and regression utilities
-docs/              Architecture, setup, operation and evaluation guides
-.github/           CI and model export workflows
+apps/web/   Browser app, detector worker and tests
+worker/     Cloudflare Worker
+supabase/   Migrations, edge functions and email templates
+scripts/    Build checks and model tools
+docs/       Setup, architecture and operations
 ```
 
-## Responsible use
+## More
 
-- Original footage is not automatically uploaded for detection. Retention and B2 upload are opt-in.
-- Speed readings are **uncalibrated visual estimates**, not verified road speeds. Review flags are not confirmed offences.
-- Tracking IDs are session-scoped, not licence plates or persistent vehicle identities. Occlusion and ID switches can affect counts.
-- Use only footage you are authorized to analyze.
+- [Documentation](docs/README.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security](SECURITY.md)
+- [Media credits](docs/MEDIA_CREDITS.md)
 
-Read the [operations and privacy guide](docs/OPERATIONS.md) for storage, recovery and synchronization behavior.
-
-## Documentation and contribution
-
-- [Documentation index](docs/README.md)
-- [Contribution guide](CONTRIBUTING.md)
-- [Security reporting](SECURITY.md)
-- [Media credits and third-party licensing notes](docs/MEDIA_CREDITS.md)
-
-A repository-wide software license has not been selected. Third-party code, model weights and media remain subject to their respective licenses.
+A repository-wide software license has not been selected. Third-party code, model weights and media remain under their own licenses.
 
 ---
 

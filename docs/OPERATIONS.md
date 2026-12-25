@@ -61,7 +61,7 @@ Cloudflare build variables alone cannot configure the Supabase function.
 
 ### Understanding the speed numbers
 
-Image movement alone cannot reliably determine a vehicle's real road speed without appropriate camera geometry and calibration. VisionGuard's `km/h*` label is a **relative optical speed proxy** based on assumed vehicle widths and image movement, **not a calibrated road-speed measurement**; it can materially under- or over-estimate actual driving speed. The live card shows the highest available proxy among currently visible tracks, not a road speed limit or verified speeding event. Prediction-only boxes do not create new measurements.
+A single uncalibrated camera cannot measure road speed. VisionGuard's `≈ km/h` value is an estimate fitted from the sizes of the cars in view and their movement. It can be far above or below the real speed.
 
 **Never use VisionGuard's current speed estimates or review flags as legal enforcement evidence.** A flag marked **Reviewed** only records a user workflow decision; it does not establish a violation. Misclassification, occlusion, camera movement, lighting and dropped frames can also affect counts and tracking.
 

@@ -6,10 +6,9 @@ email/password accounts and **never grants Admin access to a new user**.
 
 The frontend OAuth flow is implemented, but the **Google provider must be
 configured separately**.
-A 7 November 2026 sign-in attempt to the connected staging project was rejected
-with HTTP 400 `provider is not enabled` in Supabase Auth logs. This requires
-enabling Google's provider on the server side; editing the React button alone
-cannot fix it. The login UI now checks public provider availability before
+If the provider is off, Supabase rejects the sign-in with
+HTTP 400 `provider is not enabled`; editing the React button cannot fix that.
+The login UI now checks public provider availability before
 redirecting, when the endpoint is accessible. This configuration cannot be done with a public
 Supabase publishable key and cannot be embedded in frontend source code.
 
@@ -24,9 +23,8 @@ In [Google Cloud Console](https://console.cloud.google.com/auth/overview):
    - `http://localhost:3000`
    - Your deployed VisionGuard HTTPS origin when available.
 4. Under **Authorized redirect URIs**, add the **Supabase Auth callback**
-   from your project's Google provider settings. For the current staging
-   project, it is:
-   - `https://wpkwxlhwjkgtvyersust.supabase.co/auth/v1/callback`
+   from your project's Google provider settings. It has the form
+   `https://YOUR-PROJECT.supabase.co/auth/v1/callback`.
    Use the callback belonging to the Supabase project configured in
    `apps/web/.env.local`; don't substitute your frontend's `/login` URL.
 
@@ -36,9 +34,7 @@ configuration. Never commit it or use `VITE_*` for the secret.
 ## 2. Enable Google in Supabase
 
 Open the [Supabase dashboard](https://supabase.com/dashboard) for the
-same project used by VisionGuard. The connected staging project's
-[Google provider settings](https://supabase.com/dashboard/project/wpkwxlhwjkgtvyersust/auth/providers?provider=Google)
-must explicitly show **enabled**, with a configured client ID and secret. Navigate to **Authentication → Providers
+same project used by VisionGuard. Navigate to **Authentication → Providers
 → Google**. Enable the provider and enter its Google Client ID and
 Client Secret.
 
@@ -80,10 +76,9 @@ profile metadata is only used for display names, **never authorization**.
 
 ### Troubleshooting
 
-- **Provider is not enabled:** this was confirmed in staging Auth logs on
-  7 November 2026. Create the Google OAuth Web client, save its ID and secret
-  under Supabase **Authentication → Providers → Google**, and enable the toggle.
-  Then retry; no app code can substitute for missing server credentials.
+- **Provider is not enabled:** create the Google OAuth Web client, save its ID
+  and secret under Supabase **Authentication → Providers → Google**, and enable
+  the toggle. No app code can substitute for missing server credentials.
 - **redirect_uri_mismatch:** enter the exact Supabase callback under Google
   Authorized redirect URIs. The frontend `/login` goes in Supabase's
   redirect allow list instead.
