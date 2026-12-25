@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CircleAlert, Play, Pause, RefreshCw } from 'lucide-react';
-import { MONITOR_SOURCES, availableMonitorSources, CALTRANS_CATALOG, CALTRANS_TERMS, IOWA_CATALOG, IOWA_TERMS } from '../monitoring/sources';
+import { MONITOR_SOURCES, availableMonitorSources, IOWA_CATALOG, IOWA_TERMS } from '../monitoring/sources';
 import { visibleSummary } from '../monitoring/speed';
 import { FullscreenFeed } from '../monitoring/FullscreenFeed';
 import { MonitorFeed, type FeedElements, type FeedEvent, type FeedStatus } from '../monitoring/MonitorFeed';
@@ -477,6 +477,6 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
         </article>;
       })}
     </div>
-    <p className="vg-monitor-disclaimer">Speeds are estimates. Cameras: <a href={CALTRANS_CATALOG} target="_blank" rel="noreferrer">Caltrans</a> (<a href={CALTRANS_TERMS} target="_blank" rel="noreferrer">terms</a>) and <a href={IOWA_CATALOG} target="_blank" rel="noreferrer">Iowa DOT, CC BY 4.0</a> (<a href={IOWA_TERMS} target="_blank" rel="noreferrer">terms</a>). Night, weather and outages affect detection.{engine !== 'Standby' && ' Detector: ' + engine + '.'}</p>
+    <p className="vg-monitor-disclaimer">Speeds are estimates. Cameras: <a href={IOWA_CATALOG} target="_blank" rel="noreferrer">Iowa DOT, CC BY 4.0</a> (<a href={IOWA_TERMS} target="_blank" rel="noreferrer">terms</a>). Night, weather and outages affect detection.{engine !== 'Standby' && ' Detector: ' + engine + '.'}</p>
   </section>;
 }

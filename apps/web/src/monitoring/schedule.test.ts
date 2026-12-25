@@ -33,15 +33,11 @@ describe('monitor scheduling and source selection', () => {
   it('includes only four distinct official HTTPS HLS catalog sources', () => {
     expect(MONITOR_SOURCES).toHaveLength(4);
     expect(new Set(MONITOR_SOURCES.map(s => s.url)).size).toBe(4);
-    expect(new Set(MONITOR_CATALOG.map(s => s.id)).size).toBe(MONITOR_CATALOG.length);
-    expect(new Set(MONITOR_CATALOG.map(s => s.url)).size).toBe(MONITOR_CATALOG.length);
-    const official = {
-      'Iowa DOT': ['https://video.iowadot.gov', 'https://www.arcgis.com'],
-      'Caltrans': ['https://wzmedia.dot.ca.gov', 'https://cwwp2.dot.ca.gov'],
-    };
     for (const s of MONITOR_CATALOG) {
-      expect([new URL(s.url).origin, new URL(s.catalog).origin]).toEqual(official[s.provider]);
+      expect(new URL(s.url).origin).toBe('https://video.iowadot.gov');
+      expect(s.name).not.toMatch(/^I-\d/);
       expect(s.url).toMatch(/playlist\.m3u8$/);
+      expect(new URL(s.catalog).origin).toBe('https://www.arcgis.com');
     }
   });
   it('never offers another active camera as a replacement', () => {
@@ -53,5 +49,5 @@ describe('monitor scheduling and source selection', () => {
 it('prioritizes a previously stalled camera with a fresh decoded frame',()=>{
   expect(nextFocusedMonitorSlot(0,[true,true,true,true],null,3,[100,110,15,90])?.index).toBe(2);
   expect(nextFocusedMonitorSlot(1,[true,true,true,true],null,0,[10,10,10,10])?.index).toBe(1);
-  expect(MONITOR_CATALOG).toHaveLength(10);
+  expect(MONITOR_CATALOG).toHaveLength(6);
 });

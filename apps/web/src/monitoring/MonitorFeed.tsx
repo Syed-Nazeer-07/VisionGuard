@@ -122,8 +122,9 @@ export function MonitorFeed({ source, enabled, active = true, attempt, register,
           capLevelToPlayerSize: false,
           // Camera servers sometimes take seconds over one piece of video. Playing
           // further behind live keeps enough in hand to carry on meanwhile.
-          liveSyncDurationCount: source.behind,
-          liveMaxLatencyDurationCount: source.behind + 3,
+          // Five is the limit: the server lists seven pieces and deletes the oldest.
+          liveSyncDurationCount: source.hd ? 4 : 2,
+          liveMaxLatencyDurationCount: 5,
           manifestLoadPolicy: { default: { maxTimeToFirstByteMs: 12000, maxLoadTimeMs: 15000,
             timeoutRetry: { maxNumRetry: 1, retryDelayMs: 500, maxRetryDelayMs: 1000 },
             errorRetry: { maxNumRetry: 1, retryDelayMs: 500, maxRetryDelayMs: 1000 } } },
