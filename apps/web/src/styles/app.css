@@ -35,7 +35,8 @@
 .vg-switch input { accent-color:var(--vg-success); }
 .vg-shell .vg-analyze-page { max-width:none; }
 .vg-shell .vg-analyze-page .vg-analysis-grid { display:grid; grid-template-columns:minmax(0,1fr) 260px; gap:12px; align-items:start; }
-.vg-shell .vg-analyze-page .vg-live-telemetry { display:flex; flex-direction:column; min-height:0; max-height:max(360px, calc(100dvh - 190px)); overflow:hidden; }
+/* The panel takes the player's height and scrolls inside, so a longer vehicle list never moves the page. */
+.vg-shell .vg-analyze-page .vg-live-telemetry { display:flex; flex-direction:column; align-self:stretch; contain:size; min-height:360px; overflow:hidden; }
 .vg-vehicle-total { display:flex; align-items:baseline; justify-content:space-between; padding:12px 14px 4px; }
 .vg-shell .vg-vehicle-total h2 { font-size:13px; font-weight:600; color:var(--vg-subtext); }
 .vg-vehicle-total strong { font-size:40px; line-height:1; font-weight:700; letter-spacing:-.04em; font-variant-numeric:tabular-nums; color:var(--vg-text); }
@@ -49,7 +50,7 @@
 .vg-vehicle-list .vg-vehicle-none { display:block; text-transform:none; color:var(--vg-subtext); }
 @media (max-width:1099px) {
   .vg-shell .vg-analyze-page .vg-analysis-grid { grid-template-columns:minmax(0,1fr); }
-  .vg-shell .vg-analyze-page .vg-live-telemetry { max-height:420px; }
+  .vg-shell .vg-analyze-page .vg-live-telemetry { height:420px; min-height:0; }
 }
 
 .vg-model-select { min-height:32px; margin-left:6px; padding:0 8px; border:1px solid var(--vg-border); border-radius:8px; background:var(--vg-surface); color:var(--vg-text); font:inherit; }
@@ -59,6 +60,9 @@
 .vg-shell :is(.vg-users-page,.vg-audit-page) thead { background:var(--vg-surface); color:var(--vg-subtext); }
 .vg-role-badge { display:inline-flex; padding:2px 8px; border:1px solid var(--vg-border); border-radius:6px; font-size:11px; font-weight:600; color:var(--vg-text); }
 .vg-shell .vg-model-select { width:auto; }
+
+/* Edge adds its own password eye next to the one in the field. */
+input::-ms-reveal { display:none; }
 
 @media (max-width:640px) {
   .vg-shell .vg-analyze-page header:has(.vg-analysis-tools) { flex-wrap:wrap; }
