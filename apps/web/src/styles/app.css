@@ -61,9 +61,6 @@
 .vg-role-badge { display:inline-flex; padding:2px 8px; border:1px solid var(--vg-border); border-radius:6px; font-size:11px; font-weight:600; color:var(--vg-text); }
 .vg-shell .vg-model-select { width:auto; }
 
-/* Edge adds its own password eye next to the one in the field. */
-input::-ms-reveal { display:none; }
-
 @media (max-width:640px) {
   .vg-shell .vg-analyze-page header:has(.vg-analysis-tools) { flex-wrap:wrap; }
   .vg-shell .vg-analyze-page h1 { white-space:nowrap; }

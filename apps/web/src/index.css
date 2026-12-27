@@ -119,3 +119,6 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
   height: 100%;
 }
 .vg-player-frame:fullscreen video { object-fit: contain; }
+
+/* Edge adds its own password eye next to the one in the field. */
+input::-ms-reveal { display: none; }
