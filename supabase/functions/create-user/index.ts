@@ -34,8 +34,8 @@ serve(async (req) => {
     }
 
     // Verify caller is an Admin by checking their profile role
-    const { data: profile } = await supabaseAdmin.from('profiles').select('role').eq('id', user.id).single()
-    if (profile?.role !== 'Admin') {
+    const { data: profile } = await supabaseAdmin.from('profiles').select('role, status').eq('id', user.id).single()
+    if (profile?.role !== 'Admin' || profile?.status === 'Disabled') {
       throw new Error('Forbidden: Only Admins can provision new users.')
     }
 
@@ -43,6 +43,9 @@ serve(async (req) => {
     const { email, name, organization, role } = await req.json()
     if (!email || !role) {
       throw new Error('Email and Role are required.')
+    }
+    if (!['Viewer', 'Operator', 'Supervisor', 'Admin'].includes(role)) {
+      throw new Error('Unknown role.')
     }
 
     // Create the user via the admin api using createUser

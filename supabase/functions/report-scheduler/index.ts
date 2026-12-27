@@ -10,9 +10,27 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
+// Set the CRON_SECRET function secret and send it as the x-cron-secret header.
+async function isScheduler(req: Request): Promise<boolean> {
+  const hash = async (value: string) => Array.from(new Uint8Array(
+    await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))).join()
+  const matches = async (given: string | null, expected: string | undefined) =>
+    Boolean(given && expected) && (await hash(given as string)) === (await hash(expected as string))
+  return (await matches(req.headers.get('x-cron-secret'), Deno.env.get('CRON_SECRET'))) ||
+    (await matches(req.headers.get('Authorization'), 'Bearer ' + (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '')))
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
+  }
+
+  // Only the scheduled job may run this: it reads every record and sends email.
+  if (!(await isScheduler(req))) {
+    return new Response(JSON.stringify({ error: 'Not authorized' }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      status: 401,
+    })
   }
 
   try {
@@ -153,8 +171,11 @@ serve(async (req) => {
 
           if (uploadError) throw new Error(`Storage error: ${uploadError.message}`)
 
-          const { data: publicUrlData } = supabaseClient.storage.from('reports').getPublicUrl(storagePath)
-          const fileUrl = publicUrlData.publicUrl
+          // The bucket is private: email a link that expires after seven days.
+          const { data: signed, error: signError } = await supabaseClient.storage
+            .from('reports').createSignedUrl(storagePath, 7 * 24 * 60 * 60)
+          if (signError || !signed) throw new Error(`Link error: ${signError?.message}`)
+          const fileUrl = signed.signedUrl
 
           // Save report row
           const { data: insertedReport, error: reportInsertError } = await supabaseClient

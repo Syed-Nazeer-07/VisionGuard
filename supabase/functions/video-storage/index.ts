@@ -160,6 +160,13 @@ async function loadAsset(db: SupabaseClient, videoId: string): Promise<AssetRow>
   return data as AssetRow
 }
 
+function requireOwnKey(assetId: string, key: string): string {
+  if (!key.startsWith(`videos/${assetId}/`) || key.includes('..')) {
+    throw new HttpError(409, 'Stored file path does not belong to this video')
+  }
+  return key
+}
+
 function requireAssetOwner(asset: AssetRow, userId: string) {
   if (asset.uploaded_by !== userId) throw new HttpError(403, 'Only the uploader may modify artifacts for this video')
 }
@@ -208,7 +215,7 @@ function requireUploadId(asset: AssetRow, uploadId: unknown): string {
   if (typeof uploadId !== 'string' || !uploadId || meta.b2_upload_id !== uploadId || typeof meta.b2_object_key !== 'string') {
     throw new HttpError(409, 'Upload session does not match this video asset')
   }
-  return meta.b2_object_key
+  return requireOwnKey(asset.id, meta.b2_object_key)
 }
 
 function json(body: unknown, status = 200): Response {
@@ -386,9 +393,11 @@ Deno.serve(async (req) => {
       }
 
       case 'playback-url': {
-        const asset = await loadAsset(db, videoId) // RLS: caller must be able to read the asset
+        const asset = await loadAsset(db, videoId)
+        await requireArtifactReader(db, asset, userId)
         if (asset.storage_provider !== 'b2') throw new HttpError(409, `Video asset ${asset.id} is not stored in B2`)
         if (!asset.storage_path) return json({ exists: false, reason: 'not_uploaded' })
+        requireOwnKey(asset.id, asset.storage_path)
         const cfg = b2Config()
         const head = await s3(cfg, 'HEAD', objectUrl(cfg, asset.storage_path))
         if (head.status === 404) return json({ exists: false, reason: 'object_missing' })
@@ -403,7 +412,9 @@ Deno.serve(async (req) => {
 
       case 'object-info': {
         const asset = await loadAsset(db, videoId)
+        await requireArtifactReader(db, asset, userId)
         if (asset.storage_provider !== 'b2' || !asset.storage_path) return json({ exists: false, size: null })
+        requireOwnKey(asset.id, asset.storage_path)
         const cfg = b2Config()
         const head = await s3(cfg, 'HEAD', objectUrl(cfg, asset.storage_path))
         return json(head.status === 404 ? { exists: false, size: null } : { exists: true, size: Number(head.headers.get('Content-Length') ?? '0') })

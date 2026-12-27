@@ -115,9 +115,10 @@ const supabaseProvider: VideoStorageProvider = {
 
   async getVideoUrl(asset) {
     if (!asset.storage_path) throw new VideoUnavailableError('not_uploaded', 'This video has no stored file.')
-    const { data } = supabase.storage.from(SUPABASE_BUCKET).getPublicUrl(asset.storage_path)
-    if (!data?.publicUrl) throw new VideoUnavailableError('object_missing', 'Could not resolve the stored file URL.')
-    return data.publicUrl
+    // Private bucket: the link is checked against the signed-in user and expires.
+    const { data, error } = await supabase.storage.from(SUPABASE_BUCKET).createSignedUrl(asset.storage_path, 60 * 60)
+    if (error || !data?.signedUrl) throw new VideoUnavailableError('object_missing', 'Could not resolve the stored file URL.')
+    return data.signedUrl
   },
 
   async deleteVideo(asset) {
