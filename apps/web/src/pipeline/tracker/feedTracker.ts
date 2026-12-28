@@ -89,6 +89,11 @@ const insideShare = (k: { x: number; y: number; w: number; h: number }, width: n
   Math.max(0, Math.min(width, k.x + k.w / 2) - Math.max(0, k.x - k.w / 2)) *
   Math.max(0, Math.min(height, k.y + k.h / 2) - Math.max(0, k.y - k.h / 2)) / Math.max(1, k.w * k.h);
 
+/** Only the vehicles the detector saw at `time`. A box held over a missed
+ * frame may be drawn, but it is not another sighting to record. */
+export const seenAt = <T extends { lastDetectedAt?: number }>(tracks: readonly T[], time: number) =>
+  tracks.filter(track => track.lastDetectedAt === time);
+
 export class FeedTracker {
   private tracks: Track[] = [];
   /** Vehicles that have left. A delayed picture can still need them. */

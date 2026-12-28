@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FeedTracker } from './feedTracker';
+import { FeedTracker, seenAt } from './feedTracker';
 
 const car = (x: number, y = 200, prob = .8, w = 60, h = 40) =>
   ({ x, y, w, h, prob, classId: 2, className: 'car' });
@@ -162,4 +162,13 @@ describe('feed tracker', () => {
     for (let i = 0; i < 7; i++) tracker.update(i % 6 === 0 ? [car(500, 200, .5, 24, 18)] : [], i * .2, 1280, 720);
     expect(tracker.boxesAt(1.2)).toHaveLength(1);
   });
+});
+
+it('draws a box over a missed frame without counting it as seen', () => {
+  const tracker = new FeedTracker();
+  tracker.update([{ x: 100, y: 100, w: 60, h: 40, prob: .9, classId: 2, className: 'car' }], 1, 640, 360);
+  expect(seenAt(tracker.boxesAt(1), 1)).toHaveLength(1);
+  tracker.update([], 1.2, 640, 360);
+  expect(tracker.boxesAt(1.2)).toHaveLength(1);
+  expect(seenAt(tracker.boxesAt(1.2), 1.2)).toHaveLength(0);
 });

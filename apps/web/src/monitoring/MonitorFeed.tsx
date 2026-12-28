@@ -123,10 +123,10 @@ export function MonitorFeed({ source, enabled, active = true, attempt, register,
         hls = new Hls({
           lowLatencyMode: false, startFragPrefetch: true, maxBufferLength: 30, maxMaxBufferLength: 40, backBufferLength: 3,
           capLevelToPlayerSize: false,
-          // These servers list only a few long pieces of video. Two behind live
-          // keeps one in hand while the next arrives.
-          liveSyncDurationCount: 2,
-          liveMaxLatencyDurationCount: 4,
+          // About 12 seconds behind live, so a slow piece is absorbed
+          // without a pause.
+          liveSyncDurationCount: 4,
+          liveMaxLatencyDurationCount: 6,
           manifestLoadPolicy: { default: { maxTimeToFirstByteMs: 12000, maxLoadTimeMs: 15000,
             timeoutRetry: { maxNumRetry: 1, retryDelayMs: 500, maxRetryDelayMs: 1000 },
             errorRetry: { maxNumRetry: 1, retryDelayMs: 500, maxRetryDelayMs: 1000 } } },

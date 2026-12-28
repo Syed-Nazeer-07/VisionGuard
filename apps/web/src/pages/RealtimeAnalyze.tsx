@@ -10,7 +10,7 @@ import { hiddenPagePolicy, shouldResumeSharedTab, keepCaptureAcrossPages } from 
 import { ExpiredLocalVideoPermissionError, localAnalysisStorage } from '../services/localAnalysisStorage';
 import { describeCloudVideoFailure } from '../services/cloudVideoFeedback';
 import { savedLocalMatchesArchive } from '../services/localVideoRecovery';
-import { FeedTracker } from '../pipeline/tracker/feedTracker';
+import { FeedTracker, seenAt } from '../pipeline/tracker/feedTracker';
 import { DelayedView } from '../monitoring/delayedView';
 import { isPrimaryVehicle } from '../pipeline/detector/liveVehicles';
 import type { BoundingBox } from '../pipeline/types';
@@ -471,8 +471,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         lastResultMediaRef.current = message.mediaTime;
         // Hold the picture just long enough for detection to reach it.
         viewRef.current.aim(age + Math.min(interval, 2) * 2 + .1);
-        const seen = asVehicles(tracker.boxesAt(message.mediaTime), message.mediaTime)
-          .filter(track => !track.isPredicted);
+        const seen = asVehicles(seenAt(tracker.boxesAt(message.mediaTime), message.mediaTime), message.mediaTime);
         const account = useAuthStore.getState().user?.id;
         if (account && activeRunRef.current) {
           activityLedger.observe(account, activeRunRef.current, message.mediaTime, seen);

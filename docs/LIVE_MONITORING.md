@@ -11,20 +11,18 @@ Open **Live monitoring** in the signed-in workspace (/app/monitor). Four muted H
 
 ## Sources and permission
 
-The cameras are public streams of the Delaware Department of Transportation, listed in its [camera catalog](https://tmc.deldot.gov/json/videocamera.json) and shown on its [traffic map](https://deldot.gov/map/). The app plays them directly in the browser and credits Delaware DOT. It does not relay, record or store footage. No published licence for reusing these streams was found, so ask DelDOT before redistributing them or using them beyond a demonstration.
+The cameras are public streams from the Iowa DOT [traffic camera dataset](https://www.arcgis.com/home/item.html?id=c4063f200a7b4da5826e2ac86c677cf5), labelled CC BY 4.0 under the [GIS terms](https://iowadot.gov/policies-statements/terms-use). The app plays them directly in the browser, credits Iowa DOT, and does not relay, record or store footage.
 
 ## Current camera selection
 
-| Default | Provider |
+| Default | Size |
 | --- | --- |
-| DE 2 at Harmony Road, Newark | Delaware DOT |
-| Lancaster Avenue at Jackson Street, Wilmington | Delaware DOT |
-| US 301 at Levels Road, Middletown | Delaware DOT |
-| US 40 at DE 896, Glasgow | Delaware DOT |
+| Locust St at Locust Connector, Dubuque | 480×270 |
+| Nebraska Ave at 35th St, Council Bluffs | 480×270 |
+| S Lewis Blvd at Singing Hills Blvd, Sioux City | 480×270 |
+| Gordon Dr at Virginia St, Sioux City | 480×270 |
 
-The reserves are Lancaster Avenue at Lincoln Street, Pennsylvania Avenue at Greenhill Avenue, DE 4 at DE 2 and DE 7 at DE 72. They are local roads and city streets, chosen for light traffic. Operators can re-aim these cameras at any time.
-
-The servers list only a few long pieces of video and sometimes restart a stream, so the player stays two pieces behind live and reconnects when needed. Short pauses still happen.
+The reserves are two more Sioux City views and two full HD Waterloo views. The server is slow to reach from far away: four HD streams at once stalled for most of a test from India, while the 480×270 ones kept playing. The player stays about 12 seconds behind live to absorb a slow piece. Small and distant vehicles are harder to detect at this size.
 
 The street grid discards train detections before tracking. A train score alone cannot establish a truck. Single-source analysis retains mixed vehicle classes, including trains. Optional grid labels show vehicle class and an estimated speed when available. Camera and track IDs remain internal.
 
