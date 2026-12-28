@@ -82,7 +82,11 @@ function className(track: Track) {
   for (const [name, value] of Object.entries(track.votes)) {
     if (value > score) { best = name; score = value; }
   }
-  return best;
+  if (best !== 'car' && best !== 'bus' && best !== 'truck') return best;
+  // Most vehicles are cars, so calling one a truck or a bus needs a clear lead.
+  const { car = 0, bus = 0, truck = 0 } = track.votes;
+  if (bus > 1.3 * Math.max(car, truck)) return 'bus';
+  return truck > 1.2 * car && 1.3 * truck >= bus ? 'truck' : 'car';
 }
 
 const insideShare = (k: { x: number; y: number; w: number; h: number }, width: number, height: number) =>
@@ -218,9 +222,16 @@ export class FeedTracker {
   }
 
   private vote(track: Track, box: BoundingBox) {
-    for (const name of Object.keys(track.votes)) track.votes[name] *= .92;
-    const add = (name: string, value: number) => { track.votes[name] = (track.votes[name] ?? 0) + value; };
+    for (const name of Object.keys(track.votes)) track.votes[name] *= .97;
+    // A large, whole view says far more than a distant or cut-off one: a lorry
+    // seen from far away often reads as a bus.
+    const size = Math.min(1, Math.max(.05, box.w * box.h / (this.width * .08) ** 2));
+    const cut = box.x - box.w / 2 < 3 || box.y - box.h / 2 < 3 ||
+      box.x + box.w / 2 > this.width - 3 || box.y + box.h / 2 > this.height - 3;
+    const weight = cut ? size * .3 : size;
+    const add = (name: string, value: number) => { track.votes[name] = (track.votes[name] ?? 0) + value * weight; };
     if (box.classScores && (box.classId === 5 || box.classId === 7)) {
+      add('car', box.classScores.car ?? 0);
       add('bus', box.classScores.bus);
       add('truck', box.classScores.truck);
     } else add(box.className, box.prob);

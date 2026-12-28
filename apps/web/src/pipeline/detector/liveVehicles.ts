@@ -154,7 +154,7 @@ export function decodeTrafficVehicles(
       x: (x1 + x2) / 2, y: (y1 + y2) / 2,
       w, h, prob: best, classId: bestClass, className: LABELS[bestClass],
       classScores: (bestClass === 5 || bestClass === 7)
-        ? { bus: data[(4 + 5) * ANCHORS + i], truck: data[(4 + 7) * ANCHORS + i] }
+        ? { car: data[(4 + 2) * ANCHORS + i], bus: data[(4 + 5) * ANCHORS + i], truck: data[(4 + 7) * ANCHORS + i] }
         : undefined
     });
   }

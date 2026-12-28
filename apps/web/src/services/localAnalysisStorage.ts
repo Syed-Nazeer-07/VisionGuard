@@ -148,6 +148,19 @@ export async function readSavedVideo(ownerId?: string): Promise<SavedLocalVideo 
   return restored;
 }
 
+const flag = (name: string, ownerId: string) => 'visionguard:' + name + ':' + ownerId;
+
+/** A chosen video stays on this device, so it survives a refresh, unless the
+ * user has switched that off. */
+export const keepsVideo = (ownerId: string) => localStorage.getItem(flag('save-video', ownerId)) !== 'no';
+
+/** A video the user closed is kept for reopening but is not opened by itself. */
+export const videoClosed = (ownerId: string) => localStorage.getItem(flag('video-closed', ownerId)) === 'yes';
+export function setVideoClosed(ownerId: string, closed: boolean) {
+  if (closed) localStorage.setItem(flag('video-closed', ownerId), 'yes');
+  else localStorage.removeItem(flag('video-closed', ownerId));
+}
+
 export const localAnalysisStorage = {
   loadVideo: readSavedVideo,
   saveVideo: (file: Blob, name: string, ownerId?: string, runId?: string) =>

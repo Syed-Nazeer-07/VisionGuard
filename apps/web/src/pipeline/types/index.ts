@@ -9,7 +9,7 @@ export interface BoundingBox {
   classId: number;
   className: string;
   /** YOLO's bus and truck scores for ambiguous large vehicles. */
-  classScores?: { bus: number; truck: number };
+  classScores?: { car?: number; bus: number; truck: number };
 }
 
 export interface InitMessage {

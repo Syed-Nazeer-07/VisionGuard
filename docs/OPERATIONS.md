@@ -42,7 +42,7 @@ Supabase Edge Function lacks its Backblaze B2 configuration. Do not
 retry the same upload repeatedly or mistake a database video record for
 the original footage. VisionGuard now explains the problem, hides a
 misleading failed-upload progress bar and offers **Keep this original on
-my device**. Local retention is explicitly opt-in, can be limited by
+my device**. Local retention is on unless switched off, can be limited by
 browser storage, and currently preserves **only the most recent original
 per signed-in account on that device**. The saved video is now an actual
 IndexedDB file copy instead of a browser File System Access shortcut.

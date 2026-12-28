@@ -7,7 +7,7 @@ import { AnalysisSources } from '../components/analysis/AnalysisSources';
 import '../styles/analysis-workspace.css';
 import { AlertTriangle, ChevronDown, Cloud, Film, HardDrive, Info, RefreshCw, ScanLine, Upload, X } from 'lucide-react';
 import { hiddenPagePolicy, shouldResumeSharedTab, keepCaptureAcrossPages } from '../services/captureVisibility';
-import { ExpiredLocalVideoPermissionError, localAnalysisStorage } from '../services/localAnalysisStorage';
+import { ExpiredLocalVideoPermissionError, localAnalysisStorage, keepsVideo, videoClosed, setVideoClosed } from '../services/localAnalysisStorage';
 import { describeCloudVideoFailure } from '../services/cloudVideoFeedback';
 import { savedLocalMatchesArchive } from '../services/localVideoRecovery';
 import { FeedTracker, seenAt } from '../pipeline/tracker/feedTracker';
@@ -765,7 +765,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
   };
 
   useEffect(() => {
-    setSaveVideo(ownerId ? localStorage.getItem('visionguard:save-video:' + ownerId) === 'yes' : false);
+    setSaveVideo(ownerId ? keepsVideo(ownerId) : false);
     setKeepTabConnected(ownerId
       ? localStorage.getItem('visionguard:keep-tab-on-navigation:' + ownerId) === 'yes' : false);
   }, [ownerId]);
@@ -777,7 +777,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
     // behind the archive failure and look like a successful recovery.
     const parameters = new URLSearchParams(location.search);
     const requestedRun = parameters.get('local');
-    if (!ownerId || parameters.has('video') || localStorage.getItem('visionguard:save-video:' + ownerId) !== 'yes') return;
+    if (!ownerId || parameters.has('video') || !keepsVideo(ownerId) || (!requestedRun && videoClosed(ownerId))) return;
     if (requestedRun ? activeRunRef.current === requestedRun && currentFileRef.current :
         currentFileRef.current || urlRef.current || activeRunRef.current.startsWith('sample:')) return;
     const generation = requestedRun ? ++uploadGenerationRef.current : uploadGenerationRef.current;
@@ -840,7 +840,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         // filename and exact byte length. Never play a different local file.
         let retained: Awaited<ReturnType<typeof localAnalysisStorage.loadVideo>>;
         try {
-          if (localStorage.getItem('visionguard:save-video:' + ownerId) === 'yes') {
+          if (keepsVideo(ownerId)) {
             retained = await localAnalysisStorage.loadVideo(ownerId);
           }
         } catch (error) {
@@ -980,8 +980,8 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
     const generation = uploadGenerationRef.current;
     attachVideo(file, file.name);
     const runId = activeRunRef.current;
-    // Video is never retained unless the user explicitly opted in.
-    const shouldSave = ownerId && localStorage.getItem('visionguard:save-video:' + ownerId) === 'yes';
+    if (ownerId) setVideoClosed(ownerId, false);
+    const shouldSave = ownerId && keepsVideo(ownerId);
     setStorage(shouldSave ? 'saving' : 'not-saved');
     persistenceQueueRef.current = persistenceQueueRef.current.catch(() => {}).then(async () => {
       if (generation !== uploadGenerationRef.current) return;
@@ -1097,6 +1097,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
       const file = saved.file instanceof File
         ? saved.file : new File([saved.file], saved.name, { type: saved.file.type || 'video/mp4' });
       currentFileRef.current = file;
+      setVideoClosed(ownerId, false);
       attachVideo(file, saved.name, savedPosition,
         saved.runId || localStorage.getItem('visionguard:video-run:' + ownerId) || undefined);
       setStorage('saved');
@@ -1113,6 +1114,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
     // originals stay available until the user disables local retention.
     const localFile = currentFileRef.current;
     const video = videoRef.current;
+    if (localFile && ownerId) setVideoClosed(ownerId, true);
     if (localFile && ownerId && saveVideo && video && Number.isFinite(video.currentTime)) {
       const position = video.currentTime;
       persistenceQueueRef.current = persistenceQueueRef.current.catch(() => {}).then(() =>

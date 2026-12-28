@@ -172,3 +172,33 @@ it('draws a box over a missed frame without counting it as seen', () => {
   expect(tracker.boxesAt(1.2)).toHaveLength(1);
   expect(seenAt(tracker.boxesAt(1.2), 1.2)).toHaveLength(0);
 });
+
+describe('car, truck and bus labels', () => {
+  const look = (classId: number, w: number, scores: { car: number; bus: number; truck: number }) => ({
+    x: 640, y: 360, w, h: w * .7, prob: Math.max(scores.car, scores.bus, scores.truck), classId,
+    className: classId === 2 ? 'car' : classId === 5 ? 'bus' : 'truck', classScores: scores,
+  });
+  const label = (...looks: ReturnType<typeof look>[]) => {
+    const tracker = new FeedTracker();
+    looks.forEach((box, i) => tracker.update([box], i * .2, 1280, 720));
+    return tracker.boxesAt((looks.length - 1) * .2)[0]?.className;
+  };
+  const distantBus = (w: number) => look(5, w, { car: 0, bus: .78, truck: .11 });
+  const closeTruck = look(7, 110, { car: 0, bus: .01, truck: .83 });
+
+  it('trusts a close view over several distant ones', () => {
+    const nearer = look(7, 70, { car: 0, bus: .08, truck: .53 });
+    expect(label(distantBus(40), distantBus(48), distantBus(58), nearer, look(7, 88, { car: 0, bus: .01, truck: .83 }),
+      closeTruck)).toBe('truck');
+  });
+  it('keeps a car a car through an unsure truck or bus reading', () => {
+    const car = look(2, 90, { car: .8, bus: 0, truck: .1 });
+    expect(label(car, look(7, 90, { car: .35, bus: 0, truck: .4 }), car)).toBe('car');
+    const unsure = look(7, 90, { car: .4, bus: 0, truck: .45 });
+    expect(label(unsure, unsure)).toBe('car');
+  });
+  it('still names a bus and a lorry', () => {
+    expect(label(look(5, 90, { car: .05, bus: .8, truck: .2 }), look(5, 90, { car: .05, bus: .8, truck: .2 }))).toBe('bus');
+    expect(label(closeTruck, closeTruck)).toBe('truck');
+  });
+});

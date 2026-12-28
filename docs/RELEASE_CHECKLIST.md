@@ -27,8 +27,8 @@ and on the target Windows/Edge computer before promoting the release.
 | Continuous cloud sync | Run inference while a cloud upsert is pending; new frames must NOT cause false conflict exhaustion. Stop playback during the 15-second cloud throttle and verify the last local revision eventually uploads |
 | Fast repeated updates | Create incident decisions and optical observations within the same millisecond; revisions stay monotonically increasing so the anti-stale trigger cannot silently discard changes |
 | Reload persistence | Saved session data survives reload without duplicating IDs |
-| Local video opt-in | Unchecked means original bytes are not retained across reloads |
-| Optional local retention | Checked writes an actual file Blob to IndexedDB (browser quota applies), scoped to the signed-in account. Legacy Edge file handles with revoked permissions show a reselect explanation; newly saved copies reopen without file-picker permission |
+| Local video switch off | Unchecked means original bytes are not retained across reloads |
+| Local retention (on by default) | Checked writes an actual file Blob to IndexedDB (browser quota applies), scoped to the signed-in account. Legacy Edge file handles with revoked permissions show a reselect explanation; newly saved copies reopen without file-picker permission |
 | B2 storage | With credentials: upload completes, appears in History and opens via a signed URL. Without credentials: UI explains B2 is not configured, hides the failed 0% progress bar and offers one-click opt-in local retention |
 | B2 re-analysis | Completed originals can be replayed through a signed URL. Missing/failed/in-progress uploads route to the local recovery screen; a matching opted-in file (name + exact size) reopens, otherwise **Choose original video** is shown |
 | Archive recovery safety | Two videos with the same name but different sizes must not auto-match. Unknown archive size, no retained file, revoked file-handle permission, and account changes must not silently substitute unrelated footage |

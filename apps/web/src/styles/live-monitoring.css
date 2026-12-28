@@ -22,9 +22,12 @@
 .vg-monitor-state.state-live i { background:var(--vg-success); }
 .vg-monitor-state.state-offline i { background:var(--vg-danger); }
 .vg-monitor-state:is(.state-connecting,.state-buffering) i { background:var(--vg-warning); }
-.vg-monitor-player { position:relative;aspect-ratio:16/9;background:#0d1014;color:#d3d8df;overflow:hidden; }
+.vg-monitor-player { position:relative;aspect-ratio:48/25;background:#0d1014;color:#d3d8df;overflow:hidden; }
 .vg-monitor-media,.vg-monitor-media video,.vg-monitor-media canvas { position:absolute;inset:0;width:100%;height:100%;object-fit:contain; }
 .vg-monitor-media canvas { pointer-events:none; }
+/* Many cameras print a white name bar across the top of the picture. The tile is
+   a little wider than the video and trims from the top; full screen shows all. */
+.vg-monitor-player:not(:fullscreen,.vg-monitor-expanded) :is(video,canvas) { object-fit:cover;object-position:bottom; }
 .vg-monitor-empty { position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;text-align:center;padding:20px;background:#101419;font-size:13px; }
 .vg-monitor-empty.vg-monitor-buffering { background:#10141944; }
 .vg-feed-spinner { display:block;width:22px;height:22px;border:2px solid #ffffff55;border-top-color:white;border-radius:50%;animation:vg-spin 1s linear infinite; }
