@@ -8,23 +8,21 @@
   <a href="https://github.com/Syed-Nazeer-07/VisionGuard/actions/workflows/ci.yml"><img alt="Main branch CI" src="https://github.com/Syed-Nazeer-07/VisionGuard/actions/workflows/ci.yml/badge.svg?branch=main" /></a>
 </div>
 
-![VisionGuard landing page](docs/images/landing.jpg)
+## Try the motorway sample
+
+1. [Open VisionGuard](https://visionguard.syednazeerofficial2007.workers.dev/) in Chrome or Edge and sign in.
+2. Open **Live analysis** and select **Try sample footage**. The included A40 clip lets you test the detector without uploading a video.
+3. Follow a vehicle through the frame. Toggle **Boxes** and **Labels** to compare the overlay with the original footage.
+
+![VisionGuard tracking cars and trucks on the A40, with the on-screen count broken down by vehicle type](docs/images/live-analysis.jpg)
+
+<sub>A40 footage by <a href="https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm">Kathinka Engels</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Resized, muted and annotated with detections.</sub>
 
 ## Live monitoring
 
-Four public traffic cameras side by side, each with its own vehicle tracking, counts and estimated speeds.
+The monitoring grid shows four [Iowa DOT cameras](https://www.arcgis.com/home/item.html?id=c4063f200a7b4da5826e2ac86c677cf5). Each feed has its own tracker, vehicle counts and camera picker. [Camera sources](apps/web/src/monitoring/sources.ts) · [Monitoring guide](docs/LIVE_MONITORING.md)
 
-![Four live cameras with tracked vehicles](docs/images/live-monitoring.jpg)
-
-<sub>Camera images: <a href="https://deldot.gov/map/">Delaware DOT</a>.</sub>
-
-## Live analysis
-
-Open a video file, a camera or a browser tab you choose to share. Vehicles are boxed, counted by type and listed beside the player.
-
-![A motorway recording with vehicles boxed and listed](docs/images/live-analysis.jpg)
-
-<sub>Sample footage: <a href="https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm">Kathinka Engels</a>, CC BY 4.0.</sub>
+**Why delay a live picture?** A car can travel across the frame while the detector is processing it. Drawing that result on the newest frame puts the box behind the car. The grid [buffers up to 60 frames](apps/web/src/monitoring/delayedView.ts) per feed and targets a delay of 1–2.2 seconds. The [tracker](apps/web/src/pipeline/tracker/feedTracker.ts) can then estimate the car’s position between sightings.
 
 ## Features
 
@@ -47,7 +45,7 @@ VisionGuard is a portfolio project and a release candidate, not a traffic enforc
 - Small, distant, dark or glare-lit vehicles are often missed, so night results are much weaker than daytime ones.
 - Speeds come from a single uncalibrated camera. They are rough estimates and can be far from the true speed.
 - A road sign or other object can occasionally be boxed as a vehicle.
-- Live cameras belong to Delaware DOT. Their streams pause or restart now and then, and can be offline, re-aimed or dark (Delaware daytime is about 5:45 pm to 3 am in India).
+- Live streams can pause, go offline or change direction. Use the bundled sample to reproduce an issue independently of camera availability.
 - Review flags are not confirmed offences.
 
 ## How it works
@@ -62,8 +60,6 @@ flowchart LR
     F --> G[IndexedDB]
     F -. optional sync .-> H[Supabase]
 ```
-
-The picture is held back briefly so that each frame can be drawn with the boxes that belong to it.
 
 | Layer | Technology |
 | --- | --- |
@@ -82,14 +78,11 @@ You need Git, Node.js 22 and a recent Chrome or Edge.
 git clone https://github.com/Syed-Nazeer-07/VisionGuard.git
 cd VisionGuard
 npm ci
-npm run dev
 ```
-
-Open [http://localhost:3000](http://localhost:3000).
 
 **Model.** Weights are not committed. Put a compatible YOLO11s ONNX export at `apps/web/public/models/yolo11s.onnx`, or set `VITE_YOLO_MODEL_URL` in `apps/web/.env.local`. See [model setup](docs/MODEL_SETUP.md).
 
-**Accounts and cloud.** Copy `apps/web/.env.example` to `apps/web/.env.local` and add your public Supabase values:
+**Optional cloud setup.** Add the following public settings to `apps/web/.env.local` if you want Supabase. See [the environment template](apps/web/.env.example) for the full list.
 
 ```env
 VITE_SUPABASE_URL=https://YOUR-PROJECT.supabase.co
@@ -98,6 +91,8 @@ VITE_VIDEO_STORAGE_PROVIDER=b2
 ```
 
 Without them the app uses a local demo adapter with sample records. Never put service-role keys, OAuth secrets or B2 keys in browser variables or commits.
+
+Run `npm run dev` and open [localhost:3000](http://localhost:3000). Restart the dev server after changing model settings.
 
 ## Development
 
@@ -117,6 +112,10 @@ supabase/   Migrations, edge functions and email templates
 scripts/    Build checks and model tools
 docs/       Setup, architecture and operations
 ```
+
+## Report a tracking issue
+
+[Open an issue](https://github.com/Syed-Nazeer-07/VisionGuard/issues/new) with the source, timestamp, browser, inference backend (WebGPU or WASM) and what you expected to see. For example, tell us if a truck changes ID after a car passes in front of it. Keep private footage and account details out of public reports.
 
 ## More
 
