@@ -16,6 +16,7 @@
 
 <p>
   <a href="https://visionguard.syednazeerofficial2007.workers.dev/"><strong>Live application</strong></a>
+  &nbsp;&nbsp;|&nbsp;&nbsp; <a href="https://visionguard.syednazeerofficial2007.workers.dev/demo"><strong>Try without an account</strong></a>
   &nbsp;&nbsp;|&nbsp;&nbsp; <a href="#getting-started">Getting started</a>
   &nbsp;&nbsp;|&nbsp;&nbsp; <a href="docs/ARCHITECTURE.md">Architecture</a>
   &nbsp;&nbsp;|&nbsp;&nbsp; <a href="docs/README.md">Documentation</a>

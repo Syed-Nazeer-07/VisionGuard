@@ -108,6 +108,22 @@ describe('feed tracker', () => {
     expect(tracker.boxesAt(.4)).toHaveLength(2);
   });
 
+  it('draws one box on a vehicle reported twice, and two on neighbours that overlap', () => {
+    const tracker = new FeedTracker();
+    for (let i = 0; i < 4; i++) tracker.update([
+      car(300, 200, .8, 80, 60), car(312, 206, .7, 70, 50), car(285, 190, .7, 30, 22),
+      car(600, 200, .8, 80, 60), car(640, 210, .8, 80, 60)
+    ], i * .2, 1280, 720);
+    expect(tracker.boxesAt(.6).map(box => Math.round(box.x)).sort((a, b) => a - b)).toEqual([300, 600, 640]);
+  });
+
+  it('keeps a car boxed in front of a lorry', () => {
+    const tracker = new FeedTracker();
+    const lorry = { ...car(400, 250, .8, 300, 160), classId: 7, className: 'truck' };
+    for (let i = 0; i < 4; i++) tracker.update([lorry, car(330, 290, .8, 60, 40)], i * .2, 1280, 720);
+    expect(tracker.boxesAt(.6)).toHaveLength(2);
+  });
+
   it('boxes a hundred vehicles when the detector reports them', () => {
     const tracker = new FeedTracker();
     const many = Array.from({ length: 100 }, (_, i) => car(40 + (i % 20) * 90, 60 + Math.floor(i / 20) * 120));

@@ -60,7 +60,9 @@ const stillBoxes = (boxes: readonly BoundingBox[]): LiveTrack[] => boxes.filter(
   vx: 0, vy: 0, motionPxPerSec: null
 }));
 
-export default function RealtimeAnalyze({ active = true }: { active?: boolean }) {
+// `demo` is the public page: the sample clip only, and nothing is read from or
+// written to an account, even if the visitor happens to be signed in.
+export default function RealtimeAnalyze({ active = true, demo = false }: { active?: boolean; demo?: boolean }) {
   const location = useLocation();
   const navigate = useNavigate();
   const qualityEnabled = new URLSearchParams(location.search).get('quality') === '1';
@@ -68,7 +70,8 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
   qualityEnabledRef.current = qualityEnabled;
   const qualityFramesRef = useRef<QualityFrame[]>([]);
   const qualityInferencesRef = useRef<QualityInference[]>([]);
-  const ownerId = useAuthStore(state => state.user?.id ?? null);
+  const userId = useAuthStore(state => state.user?.id ?? null);
+  const ownerId = demo ? null : userId;
   const activeRunRef = useRef('');
   const currentFileRef = useRef<File | null>(null);
   const [saveVideo, setSaveVideo] = useState(false);
@@ -472,7 +475,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         // Hold the picture just long enough for detection to reach it.
         viewRef.current.aim(age + Math.min(interval, 2) * 2 + .1);
         const seen = asVehicles(seenAt(tracker.boxesAt(message.mediaTime), message.mediaTime), message.mediaTime);
-        const account = useAuthStore.getState().user?.id;
+        const account = (demo ? undefined : useAuthStore.getState().user?.id);
         if (account && activeRunRef.current) {
           activityLedger.observe(account, activeRunRef.current, message.mediaTime, seen);
           for (const incident of autoIncidentDetectorRef.current.ingest(seen, message.mediaTime)) {
@@ -514,7 +517,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
     };
     worker.postMessage({ type: 'init', modelPath: modelPathRef.current,
       provider: recoverWithWasmRef.current ? 'wasm' : 'auto' });
-  }, [clearInFlight]);
+  }, [clearInFlight, demo]);
   restartDetectorRef.current = startDetector;
 
   // Another model was chosen: start the detector again with it.
@@ -543,7 +546,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
   ) => {
     resetTracks();
     setCloudPlaybackActive(false);
-    const accountForRestore = useAuthStore.getState().user?.id;
+    const accountForRestore = (demo ? undefined : useAuthStore.getState().user?.id);
     if (restoredRunId && accountForRestore) {
       const restored = activityLedger.snapshot(accountForRestore).records
         .find(run => run.id === restoredRunId);
@@ -565,7 +568,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
     setDetectionCount(null);
     setInferenceMs(null);
     setUrl(nextUrl);
-    const account = useAuthStore.getState().user?.id;
+    const account = (demo ? undefined : useAuthStore.getState().user?.id);
     if (account) {
       // A newly selected file starts its own session, even if the user
       // previously analyzed a file with the same name/size. Reloading a
@@ -575,7 +578,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
       if (typeof file !== 'string') localStorage.setItem('visionguard:video-run:' + account, runId);
       activityLedger.begin(account, runId, name, 'uploaded-video');
     } else activeRunRef.current = '';
-  }, [resetTracks]);
+  }, [resetTracks, demo]);
 
   // Both the camera and tab capture are permission-based MediaStreams.
   // Releasing the current stream must stop all captured tracks, not just
@@ -1260,7 +1263,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         return;
       }
       if (document.hidden && video) {
-        const account = useAuthStore.getState().user?.id;
+        const account = (demo ? undefined : useAuthStore.getState().user?.id);
         if (account) void activityLedger.flush(account).catch(console.warn);
         const policy = hiddenPagePolicy(captureKindRef.current);
         // The browser often focuses YouTube after sharing. Tab captures must
@@ -1282,7 +1285,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, []);
+  }, [demo]);
 
   const changeSaveVideo = (checked: boolean) => {
     if (!ownerId) return;
@@ -1554,7 +1557,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         }
         if (urlRef.current && time - lastSaved > 2000 && !video.paused && Number.isFinite(video.currentTime)) {
           lastSaved = time;
-          const account = useAuthStore.getState().user?.id;
+          const account = (demo ? undefined : useAuthStore.getState().user?.id);
           if (account) void localAnalysisStorage.savePosition(video.currentTime, account).catch(() => {});
         }
       }
@@ -1562,7 +1565,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
     };
     animation = requestAnimationFrame(render);
     return () => cancelAnimationFrame(animation);
-  }, [active, showBoxes, showLabels, url, inspection, inspectFrames]);
+  }, [active, showBoxes, showLabels, url, inspection, inspectFrames, demo]);
 
   function openSources() {
     setError('');
@@ -1593,6 +1596,8 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
     }
     attachVideo(SAMPLE_URL, SAMPLE_NAME);
   }
+
+  useEffect(() => { if (demo) attachVideo(SAMPLE_URL, SAMPLE_NAME); }, [demo, attachVideo]);
 
   function syncReviewRate(rate: number) {
     if (!Number.isFinite(rate) || rate <= 0) return;
@@ -1635,6 +1640,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
       <header className="vg-page-header vg-analysis-header">
         <div className="vg-analysis-heading">
           <h1>Live analysis</h1>
+          {demo && <p className="vg-demo-note">Sample footage, analysed on your device. Nothing is saved.</p>}
         </div>
         <div className="vg-analysis-tools">
           <ModelPicker/>
@@ -1674,7 +1680,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
         onCamera={() => void startWebcam()} onTab={() => void startTabCapture()} onSample={useSample}
         onRestore={saveVideo ? () => { setSourcesOpen(false); void reopenSavedVideo(); } : undefined}
         cameraStarting={cameraStarting} tabStarting={tabCaptureStarting} error={error}/>}
-      {url && <div className="vg-analysis-sourcebar">
+      {url && !demo && <div className="vg-analysis-sourcebar">
         <span className="vg-active-source" title={filename}><Film size={16} aria-hidden="true"/><strong>{filename}</strong></span>
         <div className="vg-analysis-source-actions">
           {qualityEnabled && !capture && <button type="button" className="vg-secondary vg-inspect-toggle" aria-label="Scan paused frames"
@@ -1721,7 +1727,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
               <video key={tabCaptureActive ? 'shared-browser-tab' : webcamActive ? 'browser-camera' : 'uploaded-file'}
                 ref={videoRef} src={tabCaptureActive || webcamActive ? undefined : url}
                 crossOrigin={cloudPlaybackActive ? 'anonymous' : undefined}
-                autoPlay muted playsInline preload="auto"
+                autoPlay muted playsInline preload="auto" loop={demo}
                 onPointerMove={event => {
                   const canvas = canvasRef.current;
                   if (!canvas) return;
@@ -1819,7 +1825,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
                 <h2>Open a traffic scene</h2>
                 <p>Start with a recording, live camera or shared browser tab.</p>
                 <div>
-                  <button type="button" onClick={openSources} className="vg-primary"><Upload size={16}/> Choose source</button>
+                  {!demo && <button type="button" onClick={openSources} className="vg-primary"><Upload size={16}/> Choose source</button>}
                   <button type="button" onClick={useSample} className="vg-secondary"><Film size={16}/> Try sample footage</button>
                 </div>
               </div>
@@ -1839,7 +1845,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
           detections: detectionCount, tracks: visibleCount, ...performanceStats } : undefined}/>
       </div>
 
-      <details id="vg-analysis-details" className="vg-analysis-details vg-storage-disclosure">
+      {!demo && <details id="vg-analysis-details" className="vg-analysis-details vg-storage-disclosure">
         <summary className="vg-storage-summary">
           <span className="vg-storage-summary-lead">
             <span className="vg-storage-summary-icon"><HardDrive size={18} aria-hidden="true"/></span>
@@ -1933,7 +1939,7 @@ export default function RealtimeAnalyze({ active = true }: { active?: boolean })
             </p>
           </div>
         </div>
-      </details>
+      </details>}
     </div>
   );
 }

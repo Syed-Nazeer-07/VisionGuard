@@ -1,0 +1,29 @@
+name: Keep the database awake
+
+# Supabase pauses a free project after a quiet week, which takes sign-in down.
+# A few reads a day count as use. GitHub stops scheduled runs after 60 days
+# without a commit; press "Enable workflow" on the Actions tab if it does.
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read from the database
+        env:
+          SUPABASE_URL: https://dqqzizygnzbegmtfocxx.supabase.co
+          # The publishable key every visitor's browser already receives.
+          # Row-level security returns nothing to it.
+          SUPABASE_KEY: sb_publishable_0U_8E0B-MMyxT-oohqBDaA_VOdxL9gJ
+        run: |
+          for attempt in 1 2 3 4 5; do
+            curl --fail --silent --show-error --max-time 30 --output /dev/null \
+              -H "apikey: $SUPABASE_KEY" "$SUPABASE_URL/rest/v1/profiles?select=id&limit=1"
+            sleep 5
+          done

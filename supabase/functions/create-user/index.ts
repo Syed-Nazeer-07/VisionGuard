@@ -48,49 +48,37 @@ serve(async (req) => {
       throw new Error('Unknown role.')
     }
 
-    // Create the user via the admin api using createUser
+    // The Admin vouches for the address, so no confirmation email is needed.
     const { data: userData, error: createError } = await supabaseAdmin.auth.admin.createUser({
       email,
-      email_confirm: false,
-      user_metadata: { name, organization, role, status: 'Pending' }
+      email_confirm: true,
+      user_metadata: { full_name: name, organization }
     })
-
-    if (createError) {
-      throw createError
-    }
-
+    if (createError) throw createError
     const newUserId = userData.user.id
 
-    // Generate secure invite link
-    const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
-      type: 'invite',
-      email: email,
-    })
-
-    if (linkError) {
-      console.error('Failed to generate invite link:', linkError)
-      // We don't throw here to ensure the profile is still created
-    }
-
-    // Create Profile Row
-    const { error: profileError } = await supabaseAdmin.from('profiles').insert({
+    // A database trigger has already added a Viewer profile; fill it in.
+    const { error: profileError } = await supabaseAdmin.from('profiles').upsert({
       id: newUserId,
       email,
       name,
       organization,
       role,
-      status: 'Pending',
+      status: 'Active',
       invited_at: new Date().toISOString(),
       invited_by: user.id
     })
 
-    if (profileError) throw profileError
+    // The Admin passes this one-time token on as a set-your-password link.
+    const { data: linkData, error: linkError } = profileError
+      ? { data: null, error: profileError }
+      : await supabaseAdmin.auth.admin.generateLink({ type: 'recovery', email })
 
-    // Create User Settings Row
-    await supabaseAdmin.from('user_settings').insert({
-      user_id: newUserId,
-      email_notifications: true
-    }).catch(() => {})
+    if (linkError) {
+      // Leave no half-made account behind.
+      await supabaseAdmin.auth.admin.deleteUser(newUserId)
+      throw linkError
+    }
 
     // Audit Log
     await supabaseAdmin.from('audit_logs').insert({
@@ -99,9 +87,9 @@ serve(async (req) => {
       metadata: { target_user_id: newUserId, email, role }
     })
 
-    return new Response(JSON.stringify({ 
+    return new Response(JSON.stringify({
       user: userData.user,
-      invite_link: linkData?.properties?.action_link 
+      token_hash: linkData?.properties?.hashed_token
     }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 200,

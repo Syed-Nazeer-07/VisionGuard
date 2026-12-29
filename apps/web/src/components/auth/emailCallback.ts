@@ -1,6 +1,11 @@
 import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
 import { supabase, supabaseConfig } from '../../lib/supabase';
 
+/** Link to the password page for an account an Admin has just created. */
+export function passwordSetupLink(origin: string, tokenHash: string) {
+  return `${origin}/reset-password#${new URLSearchParams({ type: 'recovery', token_hash: tokenHash })}`;
+}
+
 export function parseEmailCallback(url: URL) {
   const fragment = new URLSearchParams(url.hash.slice(1));
   const type = fragment.get('type');

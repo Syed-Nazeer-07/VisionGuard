@@ -24,6 +24,7 @@ const ActivityIncidents = lazy(() => loadActivityPages().then(module => ({ defau
 const LegacyVideoLibrary = lazy(() => import('./pages/VideoLibrary').then(module => ({ default: module.VideoLibrary })));
 const LegacyCases = lazy(() => import('./pages/Cases').then(module => ({ default: module.Cases })));
 const Users = lazy(() => import('./pages/Users').then(module => ({ default: module.Users })));
+const Demo = lazy(() => import('./pages/Demo'))
 const Config = lazy(() => import('./pages/Config').then(module => ({ default: module.Config })));
 const AuditLogs = lazy(() => import('./pages/AuditLogs').then(module => ({ default: module.AuditLogs })));
 const Settings = lazy(() => import('./pages/Settings'));
@@ -93,6 +94,7 @@ function App() {
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Login />} />
+          <Route path="/demo" element={<Suspense fallback={<p role="status" className="p-6 text-sm">Opening the demo…</p>}><Demo /></Suspense>} />
           <Route path="/verify-email" element={<VerifyEmail />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />

@@ -55,12 +55,36 @@ function iou(a: Key, b: { x: number; y: number; w: number; h: number }) {
 const isHeavy = (classId: number) => classId === 5 || classId === 7;
 // A long lorry or bus is often reported twice: the cab, and the whole vehicle.
 const SAME_VEHICLE = .65;
+// How much of the smaller box must lie inside the larger to be the same vehicle.
+const NESTED = .8;
 
 /** How much of the smaller box lies inside the other one. */
 function covered(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) {
   const w = Math.min(a.x + a.w / 2, b.x + b.w / 2) - Math.max(a.x - a.w / 2, b.x - b.w / 2);
   const h = Math.min(a.y + a.h / 2, b.y + b.h / 2) - Math.max(a.y - a.h / 2, b.y - b.h / 2);
   return w <= 0 || h <= 0 ? 0 : w * h / Math.max(1, Math.min(a.w * a.h, b.w * b.h));
+}
+
+type Drawn = { box: LiveTrack; track: Track };
+
+/** Two boxes lying on each other and moving together are one vehicle read twice. */
+function sameVehicle(a: Drawn, b: Drawn) {
+  if ((a.box.className === 'motorcycle' || a.box.className === 'bicycle') !==
+      (b.box.className === 'motorcycle' || b.box.className === 'bicycle')) return false;
+  const areaA = a.box.w * a.box.h, areaB = b.box.w * b.box.h;
+  const [big, small] = areaA >= areaB ? [a, b] : [b, a];
+  if (covered(a.box, b.box) < NESTED) return false;
+  // A car in front of a lorry lies wholly inside the lorry's box.
+  if (big.track.heavy && Math.min(areaA, areaB) < .5 * Math.max(areaA, areaB)) return false;
+  // A box seen once has no motion to compare. Vehicles that cross move apart.
+  return small.track.hits < 2 ||
+    Math.hypot(a.track.vx - b.track.vx, a.track.vy - b.track.vy) <= .5 * Math.sqrt(Math.min(areaA, areaB));
+}
+
+/** Which of two boxes on one vehicle stays: the older of two alike, else the larger. */
+function outranks(a: Drawn, b: Drawn) {
+  const areaA = a.box.w * a.box.h, areaB = b.box.w * b.box.h;
+  return Math.min(areaA, areaB) > .5 * Math.max(areaA, areaB) ? a.track.id < b.track.id : areaA > areaB;
 }
 
 /** Join the parts of one long vehicle into a single box around all of it. */
@@ -301,7 +325,7 @@ export class FeedTracker {
 
   /** Every confirmed vehicle as it should be drawn on the picture at `time`. */
   boxesAt(time: number): LiveTrack[] {
-    const result: LiveTrack[] = [];
+    const result: Drawn[] = [];
     for (const track of [...this.gone, ...this.tracks]) {
       if (!track.confirmed || time < track.keys[0].t - .12) continue;
       const last = track.keys[track.keys.length - 1];
@@ -321,14 +345,16 @@ export class FeedTracker {
       if (insideShare(box, this.width, this.height) < (time > last.t + .2 ? .6 : .2)) continue;
       const left = Math.max(0, box.x - box.w / 2), right = Math.min(this.width, box.x + box.w / 2);
       const top = Math.max(0, box.y - box.h / 2), bottom = Math.min(this.height, box.y + box.h / 2);
-      result.push({
+      result.push({ track, box: {
         id: track.id, className: className(track), confidence: track.confidence,
         x: (left + right) / 2, y: (top + bottom) / 2, w: right - left, h: bottom - top,
         vx: track.vx, vy: track.vy, motionPxPerSec: Math.hypot(track.vx, track.vy),
         associationConfirmed: true, isPredicted: false, lastDetectedAt: track.seen,
         speedKmh: track.speed
-      });
+      } });
     }
-    return result;
+    return result
+      .filter(drawn => !result.some(other => other !== drawn && outranks(other, drawn) && sameVehicle(other, drawn)))
+      .map(drawn => drawn.box);
   }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowDown, ArrowRight, ArrowUpRight, ChevronRight, Film, Menu, Monitor, ShieldCheck, Video, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, ChevronRight, Film, Menu, Monitor, ShieldCheck, Video, X } from 'lucide-react';
 import { ThemeControl } from '../components/theme/ThemeControl';
 import '@fontsource/barlow-semi-condensed/latin-600.css';
 import '@fontsource/barlow-semi-condensed/latin-700.css';
@@ -117,7 +117,7 @@ export function Landing() {
             <p>VisionGuard follows cars, trucks, buses and motorcycles across live cameras or recorded video, right in your browser.</p>
             <div className="vgn-hero-actions">
               <a href="/register" className="vgn-button vgn-button-accent">Get started <ArrowUpRight size={18}/></a>
-              <a href="#platform" className="vgn-button vgn-button-line">See what it does <ArrowDown size={17}/></a>
+              <a href="/demo" className="vgn-button vgn-button-line">Try it without an account</a>
             </div>
           </div>
         </div>

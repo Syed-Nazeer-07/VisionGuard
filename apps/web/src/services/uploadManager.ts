@@ -111,6 +111,8 @@ class UploadManagerService {
   ): Promise<{ videoId: string }> {
     if (!file || file.size <= 0) throw new Error('Cannot upload an empty video file.');
     const provider = uploadStorageProvider()
+    // The server enforces the same limit; saying so first avoids an empty record.
+    if (provider.id === 'b2' && file.size > 500 * 1024 * 1024) throw new Error('Cloud backup takes videos up to 500 MB.')
     const contentType = file.type || 'video/mp4'
     const baseMetadata: Metadata = {
       client_uploaded_at: selectedAt,

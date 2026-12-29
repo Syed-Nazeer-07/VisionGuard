@@ -18,6 +18,7 @@
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.57.4'
 import { AwsClient } from 'npm:aws4fetch@1.0.20'
+import { MAX_VIDEO_BYTES, uploadRefusal } from './limits.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -29,7 +30,6 @@ const PART_URL_TTL_SECONDS = 60 * 60 // 1 h per signed part URL (re-signed on de
 const PLAYBACK_URL_TTL_SECONDS = 6 * 60 * 60 // 6 h
 const MIN_PART_SIZE = 10 * 1024 * 1024 // B2/S3 minimum is 5 MiB; 10 MiB keeps retries cheap on slow links
 const MAX_PARTS = 10_000
-const MAX_FILE_SIZE = 50 * 1024 * 1024 * 1024 // 50 GiB application ceiling
 const MAX_ARTIFACT_FILE_SIZE = 1024 * 1024 * 1024 // 1 GiB compressed analysis artifact cap
 const ARTIFACT_URL_TTL_SECONDS = 15 * 60 // 15 min; request a fresh playback URL as needed
 
@@ -205,6 +205,20 @@ async function requireArtifactDeletion(db: SupabaseClient, asset: AssetRow, user
   }
 }
 
+/** Bytes this account keeps, counting uploads started in the last day. */
+async function storedBytes(db: SupabaseClient, userId: string, exceptId: string): Promise<number> {
+  const { data, error } = await db
+    .from('video_assets')
+    .select('id, file_size, storage_path, uploaded_at')
+    .eq('uploaded_by', userId)
+    .eq('storage_provider', 'b2')
+  if (error) throw new HttpError(500, `video_assets lookup failed: ${error.message}`)
+  const dayAgo = Date.now() - 24 * 60 * 60 * 1000
+  return (data ?? [])
+    .filter(row => row.id !== exceptId && (row.storage_path || Date.parse(row.uploaded_at) > dayAgo))
+    .reduce((sum, row) => sum + Number(row.file_size ?? 0), 0)
+}
+
 function requireUploader(asset: AssetRow, userId: string) {
   if (asset.storage_provider !== 'b2') throw new HttpError(409, `Video asset ${asset.id} is not stored in B2`)
   if (asset.uploaded_by !== userId) throw new HttpError(403, 'Only the uploader can upload this video')
@@ -309,8 +323,10 @@ Deno.serve(async (req) => {
         requireUploader(asset, userId)
         if (asset.storage_path) throw new HttpError(409, 'This video asset already has a stored file')
         const fileSize = Number(body.fileSize)
-        if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > MAX_FILE_SIZE) throw new HttpError(400, 'Invalid fileSize')
-        if (asset.file_size !== null && Number(asset.file_size) !== fileSize) throw new HttpError(409, 'fileSize does not match the video asset record')
+        if (Number(asset.file_size) !== fileSize) throw new HttpError(409, 'fileSize does not match the video asset record')
+        const { data: role } = await db.rpc('auth_user_role')
+        const refusal = uploadRefusal(fileSize, await storedBytes(db, userId, asset.id), role)
+        if (refusal) throw new HttpError(413, refusal)
         const contentType = typeof body.contentType === 'string' && body.contentType.startsWith('video/') ? body.contentType : 'video/mp4'
 
         const cfg = b2Config()
@@ -338,6 +354,11 @@ Deno.serve(async (req) => {
         const partNumbers = Array.isArray(body.partNumbers) ? body.partNumbers.map(Number) : []
         if (partNumbers.length === 0 || partNumbers.length > 100 || partNumbers.some(n => !Number.isInteger(n) || n < 1 || n > MAX_PARTS)) {
           throw new HttpError(400, 'partNumbers must be 1–100 integers between 1 and 10000')
+        }
+        // Only the parts the declared size needs can be signed.
+        const size = Number(asset.file_size)
+        if (partNumbers.some(n => n > Math.ceil(size / partSizeFor(size)))) {
+          throw new HttpError(400, 'partNumbers go past the end of the file')
         }
         const cfg = b2Config()
         const urls: Record<string, string> = {}
@@ -375,7 +396,8 @@ Deno.serve(async (req) => {
         const head = await s3(cfg, 'HEAD', objectUrl(cfg, key))
         if (head.status === 404) throw new HttpError(502, 'Upload completed but the object is not visible in B2')
         const size = Number(head.headers.get('Content-Length') ?? '0')
-        if (asset.file_size !== null && size !== Number(asset.file_size)) {
+        if (size > MAX_VIDEO_BYTES || (asset.file_size !== null && size !== Number(asset.file_size))) {
+          await purgeObjectVersions(cfg, key)
           throw new HttpError(502, `Stored object size ${size} does not match the uploaded file size ${asset.file_size}`)
         }
         return json({ storagePath: key, size })

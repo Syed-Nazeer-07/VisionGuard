@@ -12,6 +12,7 @@ import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { format as formatDate } from 'date-fns'
+import { passwordSetupLink } from '../components/auth/emailCallback'
 
 const userSchema = z.object({
   name: z.string().min(2, 'Name is required (at least 2 characters)'),
@@ -30,6 +31,7 @@ export function Users() {
   // Drawer States
   const [isDrawerOpen, setIsDrawerOpen] = useState(false)
   const [drawerView, setDrawerView] = useState<'create' | 'edit' | 'details' | 'permissions'>('details')
+  const [setupLink, setSetupLink] = useState('')
   const [selectedUser, setSelectedUser] = useState<any | null>(null)
   
   // Confirmation Modal State (Explicit confirmation for privilege/status changes)
@@ -125,6 +127,7 @@ export function Users() {
   const handleOpenCreate = () => {
     reset({ name: '', email: '', organization: '', role: 'Viewer' })
     setFormFeedback(null)
+    setSetupLink('')
     setDrawerView('create')
     setIsDrawerOpen(true)
   }
@@ -139,6 +142,7 @@ export function Users() {
     setSelectedUser(u)
     reset({ name: u.name || '', email: u.email || '', organization: u.organization || '', role: u.role || 'Viewer' })
     setFormFeedback(null)
+    setSetupLink('')
     setDrawerView('edit')
     setIsDrawerOpen(true)
   }
@@ -155,7 +159,12 @@ export function Users() {
         })
 
         if (error) {
-          throw new Error(error.message || 'Failed to provision user')
+          // The function's own explanation is in the response body.
+          const context: unknown = (error as { context?: unknown }).context
+          const detail = context instanceof Response
+            ? await context.json().then(body => body.error as string, () => '')
+            : ''
+          throw new Error(detail || error.message || 'Failed to add user')
         }
 
         if (response?.error) {
@@ -169,12 +178,11 @@ export function Users() {
           metadata: { created_email: data.email, assigned_role: data.role, organization: data.organization }
         }])
 
-        setFormFeedback({ text: `User ${data.email} successfully provisioned.`, type: 'success' })
+        setFormFeedback({ text: `${data.email} was added.`, type: 'success' })
         await fetchData()
-        setTimeout(() => {
-          setIsDrawerOpen(false)
-          setFormFeedback(null)
-        }, 1500)
+        if (response?.token_hash) {
+          setSetupLink(passwordSetupLink(window.location.origin, response.token_hash))
+        }
 
       } else if (drawerView === 'edit' && selectedUser) {
         // Check self-modification guard: Cannot change own role
@@ -524,7 +532,7 @@ export function Users() {
                   {drawerView === 'permissions' && 'Role Capabilities & Access Matrix'}
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {drawerView === 'create' && 'Create a verified user via Supabase provisioning service.'}
+                  {drawerView === 'create' && 'Creates the account and gives you a link to send them.'}
                   {drawerView === 'edit' && 'Update identity and assign operational role permissions.'}
                   {drawerView === 'details' && 'Inspect user details, metadata, and audit log history.'}
                   {drawerView === 'permissions' && 'Role-Based Access Control policy matrix.'}
@@ -555,7 +563,30 @@ export function Users() {
             <div className="flex-1 overflow-y-auto p-5 text-xs">
               
               {/* Form View (Create or Edit) */}
-              {(drawerView === 'create' || drawerView === 'edit') && (
+              {drawerView === 'create' && setupLink && (
+                <div className="space-y-2">
+                  <label htmlFor="users-setup-link" className="block font-bold text-slate-700">Password link</label>
+                  <p className="text-slate-500">Send this to them yourself; nothing is emailed. It works once and expires.</p>
+                  <input
+                    id="users-setup-link"
+                    readOnly
+                    value={setupLink}
+                    onFocus={event => event.target.select()}
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-800 font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard.writeText(setupLink).then(
+                      () => setFormFeedback({ text: 'Link copied.', type: 'success' }),
+                      () => setFormFeedback({ text: 'Select the link and copy it.', type: 'error' })
+                    )}
+                    className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold"
+                  >
+                    Copy link
+                  </button>
+                </div>
+              )}
+              {((drawerView === 'create' && !setupLink) || drawerView === 'edit') && (
                 <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
                   <div>
                     <label className="block font-bold text-slate-700 mb-1">Full Name *</label>

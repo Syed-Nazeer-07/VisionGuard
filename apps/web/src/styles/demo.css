@@ -1,0 +1,9 @@
+/* The public demo: the analysis screen with a plain top bar and no sidebar. */
+.vg-shell.vg-demo { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+.vg-demo-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-bottom-width: 1px; }
+.vg-demo-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -.03em; }
+.vg-demo-brand img { border-radius: 9px; }
+.vg-demo-actions { display: flex; align-items: center; gap: 10px; }
+.vg-demo .vg-main-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.vg-shell .vg-demo-note { margin-top: 4px; font-size: .85rem; color: var(--vg-subtext); }
+.vg-shell.vg-demo .vg-analyze-page { align-content: start; }
