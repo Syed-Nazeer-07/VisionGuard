@@ -244,7 +244,7 @@ Found a tracking problem? [Open an issue](https://github.com/Syed-Nazeer-07/Visi
 
 Built with [Ultralytics YOLO11](https://github.com/ultralytics/ultralytics) (AGPL-3.0) and [ONNX Runtime](https://onnxruntime.ai/). Footage and icon credits are listed in [media credits](docs/MEDIA_CREDITS.md).
 
-A repository-wide software license has not been selected. Third-party code, model weights and media remain under their own licenses.
+VisionGuard is licensed under the [GNU Affero General Public License v3.0](LICENSE). If you run a changed version for others to use over a network, the license requires you to offer them its source. Third-party code, model weights and media remain under their own licenses.
 
 ---
 

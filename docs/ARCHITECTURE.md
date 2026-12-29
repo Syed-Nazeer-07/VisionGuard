@@ -27,7 +27,7 @@ The root `package.json` is a small npm workspace. The web app lives under
 ## Active video-analysis path
 
 1. A signed-in user selects an authorized video, camera or browser-tab source.
-2. `RealtimeAnalyze.tsx` manages playback, media-frame timing and the UI.
+2. `RealtimeAnalyze.tsx` puts the page together. `pages/analysis/` holds its parts: the player and panels, and one hook each for sources, the detector, frame timing and overlay painting.
 3. The browser worker loads a compatible YOLO11s ONNX model through ONNX
    Runtime Web (WebGPU when available, WASM fallback when supported).
 4. One tracker per feed (`pipeline/tracker/feedTracker.ts`) owns each vehicle's
