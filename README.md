@@ -21,7 +21,10 @@
   </p>
 </div>
 
-![VisionGuard Live analysis: cars and trucks boxed on a motorway, with counts by type and a vehicle list](docs/images/live-analysis.jpg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/live-analysis-dark.jpg">
+  <img src="docs/images/live-analysis-light.jpg" alt="VisionGuard Live analysis: cars and trucks boxed on a motorway, with counts by type and a vehicle list">
+</picture>
 
 <p align="center"><sub>A40 footage by <a href="https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm">Kathinka Engels</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Resized, muted and annotated with detections.</sub></p>
 
