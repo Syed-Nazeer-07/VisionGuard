@@ -1,5 +1,5 @@
 import { placeLiveLabel } from './liveLabelPlacement';
-import { vehicleOverlayLabels } from './vehicleOverlayLabels';
+import { vehicleOverlayLabels, vehicleSpeedLabel } from './vehicleOverlayLabels';
 import type { PersistentTrack } from '../tracker/stableVehicles';
 
 export type LiveLabelAnchor = { slot: number; variant: number; lastSeenMs: number };
@@ -56,7 +56,7 @@ export function paintLiveOverlay(
       // In heavy traffic, text on tiny far vehicles only hides the road.
       if (box !== hovered && (!options.labels || (crowded && box.w < 32))) continue;
       const variants = vehicleOverlayLabels(box.track);
-      const compact = box.track.speedKmh != null && !box.track.isPredicted ? variants[1] : variants[2];
+      const compact = vehicleSpeedLabel(box.track) ? variants[1] : variants[2];
       const labels = box === hovered ? [variants[0] + ' · ' + Math.round(box.track.confidence * 100) + '%'] :
         options.ids ? variants : [compact, compact, variants[2]];
       const widths = labels.map(label => context.measureText(label).width + 12);

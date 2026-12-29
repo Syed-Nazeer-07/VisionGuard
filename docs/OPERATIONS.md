@@ -59,9 +59,9 @@ permitted browser GET/PUT/range requests. **Never** put these values in
 `VITE_*`, browser localStorage, GitHub source or chat messages.
 Cloudflare build variables alone cannot configure the Supabase function.
 
-### Understanding the speed numbers
+### Understanding speed and motion
 
-A single uncalibrated camera cannot measure road speed. VisionGuard's `≈ km/h` value is an estimate fitted from the sizes of the cars in view and their movement. It can be far above or below the real speed.
+A single camera cannot measure road speed without knowing the road's geometry. VisionGuard has it only for the sample clip, taken from the lane markings, and shows `≈ km/h` there. Elsewhere vehicles show as moving or stopped. Records saved by earlier versions keep their older, rougher speed figures.
 
 **Never use VisionGuard's current speed estimates or review flags as legal enforcement evidence.** A flag marked **Reviewed** only records a user workflow decision; it does not establish a violation. Misclassification, occlusion, camera movement, lighting and dropped frames can also affect counts and tracking.
 

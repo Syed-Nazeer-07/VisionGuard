@@ -146,7 +146,7 @@ export async function createReportPdf(
 
   section('Method and limitations');
   paragraph('A repeated track meets the session’s observation, duration and confidence rules. Tracking interruptions and replays can count the same physical vehicle more than once. Detector candidates, track rows and inference frames describe different populations.');
-  paragraph('Speed values are uncalibrated estimates from image motion. Automatic flags are candidates for human review. Reviewed status records a person’s decision and carries no enforcement finding.');
+  paragraph('Speed values are unverified estimates, given only where the road has been measured; records saved earlier estimated them from image motion alone. Automatic flags are candidates for human review. Reviewed status records a person’s decision and carries no enforcement finding.');
   y += 6;
 
   if (type === 'detailed') for (const run of records) {

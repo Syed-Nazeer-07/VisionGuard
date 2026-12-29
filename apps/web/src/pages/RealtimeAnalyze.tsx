@@ -27,6 +27,7 @@ import { analysisPaintIntervalMs, shouldPaintAnalysisFrame } from '../services/f
 import { startupTimeoutMs, shouldRetryStartupOnWasm, shouldUseWasmOnRetry, shouldShowDetectorRetry } from '../services/detectorStartupPolicy';
 import { appendQualityFrame, appendQualityInference, serializeQualityTrace, type QualityFrame, type QualityInference } from '../services/qualityTrace';
 import { AutomaticIncidentDetector } from '../services/automaticIncidentDetector';
+import { SAMPLE_ROAD } from '../pipeline/tracker/roadPlane';
 import { trafficDetailDue, updatePrimaryInferenceMs } from '../pipeline/detector/detailCadence';
 import { useModelPath } from '../services/detectorModel';
 import { ModelPicker } from '../components/analysis/ModelPicker';
@@ -182,6 +183,7 @@ export default function RealtimeAnalyze({ active = true, demo = false }: { activ
   const [unavailableOriginal, setUnavailableOriginal] = useState<string | null>(null);
   const [error, setError] = useState('');
   const sampleActive = url === SAMPLE_URL;
+  useEffect(() => { trackerRef.current.road = sampleActive ? SAMPLE_ROAD : null; }, [sampleActive]);
   const capture = tabCaptureActive ? 'tab' : webcamActive ? 'camera' : null;
 
   const downloadQualityTrace = () => {
@@ -1935,7 +1937,7 @@ export default function RealtimeAnalyze({ active = true, demo = false }: { activ
           </div>
           <div className="vg-storage-notice">
             <Info size={17} aria-hidden="true" />
-            <p>Speeds are estimates from the picture, not measurements. Flags need your review.
+            <p>Speed is shown only for the sample clip, estimated from its lane markings. Other video shows moving or stopped. Flags need your review.
             </p>
           </div>
         </div>

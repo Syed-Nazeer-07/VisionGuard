@@ -1,7 +1,7 @@
 import type { BoundingBox } from '../types';
 import { isPrimaryVehicle } from '../detector/liveVehicles';
 import type { LiveTrack } from './liveProjection';
-import { RoadScale } from './roadScale';
+import { roadKmh, type Road } from './roadPlane';
 
 /**
  * One tracker per video feed. It alone owns every vehicle's identity, box,
@@ -30,6 +30,7 @@ type Track = {
   confidence: number;
   votes: Record<string, number>;
   speed: number | null;
+  moving: boolean | null;
   speedAt: number;
 };
 
@@ -128,7 +129,8 @@ export class FeedTracker {
   private gone: Track[] = [];
   private lastTime = -Infinity;
   private interval = .2;
-  private scale = new RoadScale();
+  /** Set only where the road has been measured; without it there is no speed. */
+  road: Road | null = null;
   private width = 0;
   private height = 0;
   private nextId = 1;
@@ -139,7 +141,6 @@ export class FeedTracker {
     this.gone = [];
     this.lastTime = -Infinity;
     this.interval = .2;
-    this.scale = new RoadScale();
   }
 
   startIdsAt(id: number) { this.nextId = Math.max(1, Math.floor(id)); }
@@ -214,7 +215,7 @@ export class FeedTracker {
         born: time, seen: time, vx: 0, vy: 0, hits: 1, confirmed: box.prob >= .65, strong: isPrimaryVehicle(box),
         clear: isPrimaryVehicle(box) ? 1 : 0,
         heavy: isHeavy(box.classId),
-        confidence: box.prob, votes: {}, speed: null, speedAt: -Infinity
+        confidence: box.prob, votes: {}, speed: null, moving: null, speedAt: -Infinity
       };
       this.vote(track, box);
       this.tracks.push(track);
@@ -298,7 +299,6 @@ export class FeedTracker {
       (track.strong ? track.hits >= 2 && (moved || steady) : track.hits >= 3 && moved);
     track.confidence = box.prob;
     this.vote(track, box);
-    this.scale.add(className(track), track.keys[track.keys.length - 1]);
     this.measureSpeed(track, time);
   }
 
@@ -316,11 +316,17 @@ export class FeedTracker {
       if (now.t - key.t <= 2) break;
     }
     if (!past) return;
-    const elapsed = now.t - past.t;
-    const kmh = this.scale.speed(past, now, elapsed, this.width);
     track.speedAt = time;
+    // Less than a tenth of the vehicle's size is box noise. Only a vehicle that
+    // is close enough to show its motion is then called standing.
+    const moved = Math.hypot(now.x - past.x, now.y + now.h / 2 - past.y - past.h / 2) >=
+      Math.max(2, Math.min(now.w, now.h) * .1);
+    if (!moved && Math.max(now.w, now.h) < this.width * .04) return;
+    track.moving = moved;
+    if (!this.road) return;
+    const kmh = moved ? roadKmh(this.road, past, now, now.t - past.t, this.width, this.height) : 0;
     if (kmh === null) return;
-    track.speed = track.speed === null || kmh === 0 ? kmh : track.speed * .6 + kmh * .4;
+    track.speed = !track.speed || kmh === 0 ? kmh : track.speed * .6 + kmh * .4;
   }
 
   /** Every confirmed vehicle as it should be drawn on the picture at `time`. */
@@ -350,7 +356,8 @@ export class FeedTracker {
         x: (left + right) / 2, y: (top + bottom) / 2, w: right - left, h: bottom - top,
         vx: track.vx, vy: track.vy, motionPxPerSec: Math.hypot(track.vx, track.vy),
         associationConfirmed: true, isPredicted: false, lastDetectedAt: track.seen,
-        speedKmh: track.speed
+        speedKmh: track.speed,
+        motion: track.moving === null ? null : track.moving ? 'moving' : 'stopped'
       } });
     }
     return result

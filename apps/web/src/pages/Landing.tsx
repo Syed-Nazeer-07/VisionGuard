@@ -202,7 +202,7 @@ export function Landing() {
             <details><summary>Do I need to install anything?<ChevronRight size={19}/></summary><p>VisionGuard runs in a supported browser. A modern Chromium-based browser such as Chrome or Edge is recommended.</p></details>
             <details><summary>Can I use my own footage?<ChevronRight size={19}/></summary><p>Yes. Open a local video, use a supported camera or share an authorized browser tab. Included sample footage is also available.</p></details>
             <details><summary>Does VisionGuard upload my video?<ChevronRight size={19}/></summary><p>Detection happens in your browser. A copy of your video is kept on your device so it survives a refresh, which you can switch off. Cloud backup requires an explicit upload.</p></details>
-            <details><summary>Are the speed estimates exact?<ChevronRight size={19}/></summary><p>No. They are uncalibrated optical estimates, not verified road speeds. Review flags require human judgment and are not proof of an offence.</p></details>
+            <details><summary>Does VisionGuard measure speed?<ChevronRight size={19}/></summary><p>Only on the sample clip, estimated from its lane markings and not verified. Other video shows vehicles as moving or stopped, because a camera alone cannot tell distance. Review flags require human judgment and are not proof of an offence.</p></details>
           </div>
         </div>
       </section>

@@ -31,7 +31,8 @@ The root `package.json` is a small npm workspace. The web app lives under
 3. The browser worker loads a compatible YOLO11s ONNX model through ONNX
    Runtime Web (WebGPU when available, WASM fallback when supported).
 4. One tracker per feed (`pipeline/tracker/feedTracker.ts`) owns each vehicle's
-   identity, box, type and **uncalibrated speed estimate**. The picture is shown
+   identity, box, type and whether it is moving. A speed estimate is added only where the road
+   has been measured (the sample clip, `pipeline/tracker/roadPlane.ts`). The picture is shown
    slightly late so each frame is drawn with the boxes that belong to it.
 5. Local, account-scoped activity records supply the app's overview, history,
    analytics, incident review and reports.
@@ -40,7 +41,7 @@ The root `package.json` is a small npm workspace. The web app lives under
 
 The app does not automatically submit local footage to a remote model.
 Cross-origin model serving needs an explicitly configured public model URL.
-Speed proxies are not law-enforcement-grade measurements.
+Speed estimates are not law-enforcement-grade measurements.
 
 ## Serverless boundaries
 

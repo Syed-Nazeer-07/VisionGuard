@@ -1,4 +1,5 @@
 import type { LiveTrack } from '../../pipeline/tracker/liveProjection';
+import { vehicleSpeedLabel } from '../../pipeline/rendering/vehicleOverlayLabels';
 
 type Diagnostics = {
   frames: number; provider: string; fallbackReason: string; latency: number | null; detections: number | null;
@@ -27,7 +28,7 @@ export function LiveTelemetry({ vehicles, sampled, diagnostics }: {
         {vehicles.length ? [...vehicles].sort((a, b) => a.id - b.id).map(vehicle =>
           <li key={vehicle.id}>
             <span>#{vehicle.id}</span><span>{vehicle.className}</span>
-            <strong>{vehicle.speedKmh == null ? '' : '≈' + Math.round(vehicle.speedKmh) + ' km/h'}</strong>
+            <strong>{vehicleSpeedLabel(vehicle)}</strong>
           </li>) : <li className="vg-vehicle-none">{sampled ? 'No vehicles in view.' : 'Play a video to see vehicles.'}</li>}
       </ul>
       {diagnostics && <details className="vg-live-performance">

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FeedTracker, seenAt } from './feedTracker';
+import { SAMPLE_ROAD } from './roadPlane';
 
 const car = (x: number, y = 200, prob = .8, w = 60, h = 40) =>
   ({ x, y, w, h, prob, classId: 2, className: 'car' });
@@ -132,33 +133,38 @@ describe('feed tracker', () => {
     expect(tracker.boxesAt(.2)).toHaveLength(100);
   });
 
-  it('reports a speed for moving traffic without any setup, and zero when parked', () => {
+  it('says moving or stopped, and no speed, where the road is not measured', () => {
     const tracker = new FeedTracker();
     for (let i = 0; i < 20; i++) tracker.update([car(100 + i * 20, 200), car(600, 500)], i * .2, 1280, 720);
     const boxes = tracker.boxesAt(3.8).sort((a, b) => a.id - b.id);
-    // 100 px/s where a 60 px car is about 4.5 m long across the frame.
-    expect(boxes[0].speedKmh).toBeGreaterThan(15);
-    expect(boxes[0].speedKmh).toBeLessThan(40);
-    expect(boxes[1].speedKmh).toBe(0);
+    expect(boxes.map(box => box.motion)).toEqual(['moving', 'stopped']);
+    expect(boxes.map(box => box.speedKmh)).toEqual([null, null]);
   });
 
-  it('gives one steady speed to a car driving away from the camera', () => {
-    // Flat road, camera 6 m up, horizon at y=200: a car 4.5 m ahead-on is
-    // 1.85 m wide and its wheels sit at y = horizon + f * height / distance.
-    const f = 1280, tracker = new FeedTracker(), speeds: number[] = [];
+  it('does not call a distant vehicle stopped when its motion is too small to see', () => {
+    const tracker = new FeedTracker();
+    for (let i = 0; i < 20; i++) tracker.update([car(600, 300, .8, 32, 24)], i * .2, 1280, 720);
+    expect(tracker.boxesAt(3.8)[0]).toMatchObject({ motion: null, speedKmh: null });
+  });
+
+  it('gives one steady speed to a car driving along a measured road', () => {
+    const tracker = new FeedTracker(), speeds: number[] = [];
+    tracker.road = SAMPLE_ROAD;
+    // Where a car `z` metres away and `x` metres off the vanishing line appears.
     const at = (z: number, x: number) => {
-      const ppm = f / z, w = 1.85 * ppm, h = 1.5 * ppm, bottom = 200 + 6 * ppm;
-      return car(640 + x * ppm, bottom - h / 2, .8, w, h);
+      const drop = SAMPLE_ROAD.depth / z * 540, ppm = drop / SAMPLE_ROAD.cameraHeight;
+      const w = 1.85 * ppm, h = 1.5 * ppm;
+      return car(SAMPLE_ROAD.vanishX * 960 + x * ppm, SAMPLE_ROAD.horizonY * 540 + drop - h / 2, .8, w, h);
     };
-    for (let i = 0; i < 40; i++) {
-      tracker.update([at(20 + i * 2, -3), at(30 + i * 2, 3)], i * .2, 1280, 720);
+    for (let i = 0; i < 20; i++) {
+      tracker.update([at(40 + i * 3, -9), at(45 + i * 3, 0)], i * .2, 960, 540);
       const first = tracker.boxesAt(i * .2).find(box => box.id === 1);
-      if (i > 12 && first?.speedKmh != null) speeds.push(first.speedKmh);
+      if (i > 8 && first?.speedKmh != null) speeds.push(first.speedKmh);
     }
-    // 10 m/s is 36 km/h, near and far.
-    expect(speeds.length).toBeGreaterThan(20);
-    expect(Math.min(...speeds)).toBeGreaterThan(30);
-    expect(Math.max(...speeds)).toBeLessThan(45);
+    // 15 m/s is 54 km/h, near and far.
+    expect(speeds.length).toBeGreaterThan(8);
+    expect(Math.min(...speeds)).toBeGreaterThan(49);
+    expect(Math.max(...speeds)).toBeLessThan(59);
   });
 
   it('picks up a fast vehicle when the detector only looks once a second', () => {

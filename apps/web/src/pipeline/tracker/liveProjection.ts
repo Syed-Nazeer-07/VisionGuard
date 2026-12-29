@@ -23,6 +23,8 @@ export interface LiveTrack {
   /** A primary but not yet confirmed detection; display only, no persistent ID or speed. */
   provisional?: boolean;
   speedKmh?: number | null;
+  /** Known on every source; `speedKmh` only where the road has been measured. */
+  motion?: 'moving' | 'stopped' | null;
   /** Last real optical observation; predictions must not refresh it. */
   lastOpticalAt?: number;
   /** Strong image evidence of a distinct freight cab/trailer, not just YOLO class confidence. */

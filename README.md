@@ -51,7 +51,7 @@ Around the detector is a complete web application: accounts and roles, saved ses
 
 ### Live analysis
 
-Every tracked vehicle gets an identity, a type and an estimated speed, with running counts beside the video.
+Every tracked vehicle gets an identity and a type, and shows as moving or stopped, with running counts beside the video. The sample clip also shows estimated speeds.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/live-analysis-dark.jpg">
@@ -79,7 +79,7 @@ Four public traffic cameras analysed side by side, each with its own tracker.
 <td width="33%" valign="top">
 <img src="docs/images/readme/analysis.svg" width="40" alt=""><br>
 <b>Live analysis</b><br>
-Video files, device cameras or a shared browser tab, with boxes, type labels, speeds and counts.
+Video files, device cameras or a shared browser tab, with boxes, type labels, motion and counts.
 </td>
 <td width="33%" valign="top">
 <img src="docs/images/readme/monitor.svg" width="40" alt=""><br>
@@ -119,7 +119,7 @@ Three model settings are available: **Auto**, **Fast** (YOLO11n) and **Balanced*
 flowchart TD
     A([Camera, recording or shared tab]) --> B[YOLO11 in a Web Worker]
     B --> C[One tracker per feed]
-    C --> D([Boxes, types, speeds and counts])
+    C --> D([Boxes, types, motion and counts])
     C --> E[(History in your browser)]
     E -. optional sync .-> F[(Supabase)]
     classDef accent stroke:#dd6b2f,stroke-width:2px
@@ -221,7 +221,7 @@ VisionGuard is a portfolio project, not a traffic enforcement system.
 - Small, distant, dark or glare-lit vehicles are often missed, so night results are much weaker than daytime ones.
 - Fog, glare and shadows can produce boxes where there is no vehicle.
 - Cars, trucks and buses can be mistaken for one another, especially on low-resolution cameras.
-- Speeds come from a single uncalibrated camera. They are rough estimates and can be far from the true speed.
+- A single camera cannot measure distance on its own, so speed is shown only for the sample clip, estimated from its lane markings; live cameras and your own video show moving or stopped. Even the sample figures are unverified estimates.
 - Public streams can pause, go offline or change direction. The bundled sample works regardless.
 - Review flags are not confirmed offences.
 

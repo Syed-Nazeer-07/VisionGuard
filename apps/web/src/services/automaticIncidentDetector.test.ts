@@ -16,6 +16,16 @@ describe('automatic incident review candidates', () => {
     expect(events[0]).toMatchObject({trackId:1,type:'speed_estimate_review'});
     expect(events[0].evidenceNote).toContain('NOT verified');
   });
+  it('flags a stopped vehicle amid moving traffic where no speed is measured', () => {
+    const detector = new AutomaticIncidentDetector();
+    const events = [];
+    for (let i = 0; i < 60; i++) events.push(...detector.ingest([
+      car(1, null, { motion: 'stopped' }),
+      car(2, null, { motion: 'moving', x: 200 + i * 5 }),
+      car(3, null, { motion: 'moving', x: 300 + i * 5 }),
+    ], i * .2));
+    expect(events).toMatchObject([{ trackId: 1, type: 'stationary_vehicle_review' }]);
+  });
   it('does not flag a motionless box from stale, high speed estimates', () => {
     const detector = new AutomaticIncidentDetector();
     const events = [];

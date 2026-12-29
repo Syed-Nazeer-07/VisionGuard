@@ -36,7 +36,7 @@ and on the target Windows/Edge computer before promoting the release.
 | Offline and reconnect | Metadata and reviewer decisions stay local offline, sync after reconnect, and refresh from cloud on foreground return (throttled) |
 | Account switching | Account settings, video/capture state and tracked history do not leak between users |
 | Device performance | Sustainable inference speed verified on Surface Laptop 7 / Windows ARM |
-| Report clarity | Speed labels explicitly say **uncalibrated**, with no claim of measured road speed or verified offence |
+| Report clarity | Speeds appear only where the road is measured, and are called unverified estimates, with no claim of a verified offence |
 | Count consistency | Dashboard, History, Analytics and Reports count repeated track IDs consistently, excluding one-frame noise while preserving raw candidate evidence; inspect ID-switch inflation separately |
 | Cloudflare Workers/Pages | Production build guard, Hugging Face model/CORS, version-matched external ONNX Runtime WASM, security headers and 25 MiB limit validated on deployed HTTPS site |
 | Deployment | HTTPS, secure server-side B2 credentials, RLS, rate limits and backup/recovery policy verified |
@@ -46,8 +46,8 @@ Follow the [Cloudflare Workers deployment guide](CLOUDFLARE_PAGES.md) for the pr
 ## Known release limitations
 
 - Browser object detection is not a certified traffic-enforcement system.
-- Camera calibration is not supplied; displayed km/h values are rough estimates.
-- The automatic candidate rules cover only sustained high optical speed estimates and long stationary vehicles amid moving traffic; they are not confirmed speeding, obstructions or accidents.
+- Only the sample clip has measured road geometry; other sources show moving or stopped, not km/h.
+- The automatic candidate rules cover only long stationary vehicles amid moving traffic and, on measured roads, sustained high speed estimates; they are not confirmed speeding, obstructions or accidents.
 - License-plate OCR and verified automatic speeding or helmet violations are
   not part of v1.
 - Capturing a YouTube tab requires permission on each new browser session.

@@ -58,7 +58,7 @@ describe('VisionGuard public landing experience', () => {
     expect(html).toContain('YOLO11s');
     expect(html).toContain('PDF or CSV');
     expect(html).toContain('<details>');
-    expect(html).toContain('uncalibrated optical estimates');
+    expect(html).toContain('estimated from its lane markings and not verified');
   });
 
   it('states speed, storage and human-review limitations rather than overstating accuracy', () => {

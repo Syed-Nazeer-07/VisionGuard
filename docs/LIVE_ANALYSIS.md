@@ -9,7 +9,7 @@ service or automatic source recording. Public cameras are in [Live monitoring](L
 
 The video keeps its original aspect ratio. Fullscreen **Fill** enlarges both the video and the box canvas around the same center; **Fit** restores the full frame. Space or K toggles playback, M mutes, F enters fullscreen and the arrow keys seek.
 
-Boxes and labels are switched with **Boxes** and **Labels** above the player. The panel beside it lists the vehicles on screen by type, with estimated speeds. During playback the picture is shown a fraction of a second late so that boxes match it. Single-frame **Inspect** and diagnostics appear only with `?quality=1`.
+Boxes and labels are switched with **Boxes** and **Labels** above the player. The panel beside it lists the vehicles on screen by type, each moving or stopped, with estimated speeds on the sample clip. During playback the picture is shown a fraction of a second late so that boxes match it. Single-frame **Inspect** and diagnostics appear only with `?quality=1`.
 
 ## YouTube and browser tab analysis
 
@@ -44,7 +44,7 @@ preview if the browser paused it.
 captured tab/camera has delivered a recent decoded frame. A muted, buffering
 or frozen video no longer displays stale detections as if they were live.
 After a prolonged frame gap or media-clock restart, tracks,
-approximate speed estimates and unfinished incident streaks are reset;
+motion readings and unfinished incident streaks are reset;
 the signed-in analysis session and already-used vehicle IDs remain.
 It may take another YOLO inference to reacquire vehicles once playback
 resumes. The browser can still throttle hidden tabs, and a capture cannot
@@ -84,7 +84,7 @@ continue after its sharing permission is revoked.
 - YOLO11s can misidentify vehicles, particularly small motorcycles and
   similar-looking trucks/buses. Browser frame capture doesn't improve
   trained model accuracy by itself.
-- Speed shown is an *uncalibrated estimate* and is not suitable for
+- Speed appears only for the sample clip. It is an unverified estimate and is not suitable for
   traffic enforcement.
 - Use only video you have permission to analyze; protected content
   might not allow capture.

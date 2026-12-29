@@ -4,6 +4,7 @@ export interface VehicleLabelSource {
   id: number;
   className: string;
   speedKmh?: number | null;
+  motion?: 'moving' | 'stopped' | null;
   isPredicted?: boolean;
   provisional?: boolean;
 }
@@ -16,7 +17,11 @@ export function vehicleOverlayLabels(track: VehicleLabelSource, idPrefix = '#'):
   return speed ? [identity + ' ' + speed, vehicleClass + ' ' + speed, speed] : [identity, identity, vehicleClass];
 }
 
+/** A speed where the road has been measured, otherwise whether it is moving. */
 export function vehicleSpeedLabel(track: VehicleLabelSource) {
-  return !track.provisional && !track.isPredicted && track.speedKmh != null && Number.isFinite(track.speedKmh) &&
-    track.speedKmh >= 0 && track.speedKmh <= 160 ? '≈' + Math.round(track.speedKmh) + ' km/h' : '';
+  if (track.provisional || track.isPredicted) return '';
+  if (track.motion === 'stopped') return 'stopped';
+  const kmh = track.speedKmh;
+  if (kmh != null && Number.isFinite(kmh) && kmh >= 0 && kmh <= 160) return '≈' + Math.round(kmh) + ' km/h';
+  return track.motion ?? '';
 }

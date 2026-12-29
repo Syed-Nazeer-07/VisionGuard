@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CircleAlert, Play, Pause, RefreshCw } from 'lucide-react';
 import { MONITOR_SOURCES, availableMonitorSources, IOWA_CATALOG, IOWA_TERMS } from '../monitoring/sources';
-import { visibleSummary } from '../monitoring/speed';
+import { visibleSummary } from '../monitoring/motion';
 import { FullscreenFeed } from '../monitoring/FullscreenFeed';
 import { MonitorFeed, type FeedElements, type FeedEvent, type FeedStatus } from '../monitoring/MonitorFeed';
 import { freshMonitorFrame, MIN_SAMPLE_INTERVAL_MS, nextFocusedMonitorSlot, STALL_MS } from '../monitoring/schedule';
@@ -18,7 +18,7 @@ import type { LiveTrack } from '../pipeline/tracker/liveProjection';
 import { useAuthStore } from '../store/auth';
 import '../styles/live-monitoring.css';
 
-type Sample = { at: number; mediaTime: number; tracks: LiveTrack[]; detections: number; ms: number; hz: number; classes: Record<string, number>; fastestKmh: number | null };
+type Sample = { at: number; mediaTime: number; tracks: LiveTrack[]; detections: number; ms: number; hz: number; classes: Record<string, number>; stopped: number };
 type TileState = { generation?: number; status: FeedStatus; message?: string; sample?: Sample; aiError?: string };
 type Slot = {
   anchors: Map<number, LiveLabelAnchor>;
@@ -305,7 +305,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
       // drawn between two sightings and not guessed.
       slot.view.aim((now - request.at) / 1000 + interval * 2 + .1);
       slot.sample = { at: request.at, mediaTime: request.mediaTime, tracks: slot.sample?.tracks ?? [],
-        classes: slot.sample?.classes ?? {}, fastestKmh: slot.sample?.fastestKmh ?? null,
+        classes: slot.sample?.classes ?? {}, stopped: slot.sample?.stopped ?? 0,
         detections: event.detectionCount, ms: event.inferenceMs, hz: interval ? 1 / interval : 0 };
       updateTile(request.slot, { sample: slot.sample, aiError: undefined });
       // Avoid waiting another full polling interval when GPU work has finished.
@@ -472,12 +472,12 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
             <strong>{sample ? sample.tracks.length + (sample.tracks.length === 1 ? ' vehicle' : ' vehicles') : '—'}</strong>
             <span className="vg-class-line">{sample && Object.entries(sample.classes).map(([name,count]) =>
               count + ' ' + name + (count === 1 ? '' : name === 'bus' ? 'es' : 's')).join(', ')}</span>
-            {sample?.fastestKmh ? <span title="Fastest estimate in view">≈{Math.round(sample.fastestKmh)} km/h</span> : null}
+            {sample?.stopped ? <span title="Vehicles standing still">{sample.stopped} stopped</span> : null}
           </div>
           {tile.aiError && <p className="vg-monitor-tile-error" role="status">{tile.aiError}</p>}
         </article>;
       })}
     </div>
-    <p className="vg-monitor-disclaimer">Speeds are estimates. Cameras: <a href={IOWA_CATALOG} target="_blank" rel="noreferrer">Iowa DOT, CC BY 4.0</a> (<a href={IOWA_TERMS} target="_blank" rel="noreferrer">terms</a>). Night, weather and outages affect detection.{engine !== 'Standby' && ' Detector: ' + engine + '.'}</p>
+    <p className="vg-monitor-disclaimer">No speeds here: these cameras can be re-aimed, so distances are unknown. Cameras: <a href={IOWA_CATALOG} target="_blank" rel="noreferrer">Iowa DOT, CC BY 4.0</a> (<a href={IOWA_TERMS} target="_blank" rel="noreferrer">terms</a>). Night, weather and outages affect detection.{engine !== 'Standby' && ' Detector: ' + engine + '.'}</p>
   </section>;
 }
