@@ -1,32 +1,75 @@
 <div align="center">
-  <img src="apps/web/public/brand-mark.svg" width="72" alt="VisionGuard logo" />
 
-  <h1>VisionGuard</h1>
-  <p><strong>Real-time traffic video analysis that runs in your browser.</strong></p>
-  <p>Detect, track and count cars, trucks, buses and motorcycles on live cameras or your own recordings.<br />No inference server: the model runs on your own machine.</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/banner-dark.svg">
+  <img src="docs/images/readme/banner-light.svg" alt="VisionGuard: every vehicle, tracked. Traffic video analysis that runs in your browser." width="100%">
+</picture>
 
-  <p>
-    <a href="https://github.com/Syed-Nazeer-07/VisionGuard/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/Syed-Nazeer-07/VisionGuard/actions/workflows/ci.yml/badge.svg?branch=main" /></a>
-    <img alt="React 19" src="https://img.shields.io/badge/React-19-20232a?logo=react&logoColor=61dafb" />
-    <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white" />
-    <img alt="ONNX Runtime Web" src="https://img.shields.io/badge/ONNX%20Runtime-Web-005ced?logo=onnx&logoColor=white" />
-    <img alt="Cloudflare Workers" src="https://img.shields.io/badge/Cloudflare-Workers-f38020?logo=cloudflare&logoColor=white" />
-  </p>
+<p>
+  <a href="https://visionguard.syednazeerofficial2007.workers.dev/"><img alt="Open the live app" src="https://img.shields.io/badge/Open%20the%20live%20app-e0672b?style=for-the-badge&logo=googlechrome&logoColor=white"></a>
+  <a href="#quick-start"><img alt="Run it locally" src="https://img.shields.io/badge/Run%20it%20locally-24262b?style=for-the-badge&logo=gnubash&logoColor=white"></a>
+  <a href="#how-it-works"><img alt="How it works" src="https://img.shields.io/badge/How%20it%20works-24262b?style=for-the-badge&logo=readthedocs&logoColor=white"></a>
+</p>
 
-  <p>
-    <a href="https://visionguard.syednazeerofficial2007.workers.dev/"><strong>Open the live app</strong></a>
-    &nbsp;·&nbsp; <a href="#getting-started">Run it locally</a>
-    &nbsp;·&nbsp; <a href="#how-it-works">How it works</a>
-    &nbsp;·&nbsp; <a href="docs/README.md">Documentation</a>
-  </p>
+<p>
+  <a href="https://github.com/Syed-Nazeer-07/VisionGuard/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/Syed-Nazeer-07/VisionGuard/ci.yml?branch=main&style=flat-square&label=CI&logo=githubactions&logoColor=white"></a>
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-20232a?style=flat-square&logo=react&logoColor=61dafb">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178c6?style=flat-square&logo=typescript&logoColor=white">
+  <img alt="YOLO11 on device" src="https://img.shields.io/badge/YOLO11-on%20device-111f68?style=flat-square&logo=yolo&logoColor=white">
+  <img alt="ONNX Runtime WebGPU" src="https://img.shields.io/badge/ONNX%20Runtime-WebGPU-005ced?style=flat-square&logo=onnx&logoColor=white">
+  <img alt="Supabase Auth and data" src="https://img.shields.io/badge/Supabase-Auth%20and%20data-1f7a55?style=flat-square&logo=supabase&logoColor=white">
+  <img alt="Cloudflare Workers" src="https://img.shields.io/badge/Cloudflare-Workers-f38020?style=flat-square&logo=cloudflare&logoColor=white">
+</p>
+
 </div>
+
+<br>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/live-analysis-dark.jpg">
-  <img src="docs/images/live-analysis-light.jpg" alt="VisionGuard Live analysis: cars and trucks boxed on a motorway, with counts by type and a vehicle list">
+  <img src="docs/images/live-analysis-light.jpg" alt="VisionGuard Live analysis: cars and trucks boxed on a motorway, with counts by type and a vehicle list" width="100%">
 </picture>
 
-<p align="center"><sub>A40 footage by <a href="https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm">Kathinka Engels</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Resized, muted and annotated with detections.</sub></p>
+<p align="center"><sub>The real app on a sample clip. A40 footage by <a href="https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm">Kathinka Engels</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Resized, muted and annotated with detections.</sub></p>
+
+## What it does
+
+<table>
+<tr>
+<td width="33%" valign="top">
+<img src="docs/images/readme/analysis.svg" width="44" alt=""><br>
+<b>Live analysis</b><br>
+Open a video, camera or shared tab and see boxes, types, estimated speeds and counts.
+</td>
+<td width="33%" valign="top">
+<img src="docs/images/readme/monitor.svg" width="44" alt=""><br>
+<b>Live monitoring</b><br>
+Four Iowa DOT traffic cameras side by side, each with its own tracker and picker.
+</td>
+<td width="33%" valign="top">
+<img src="docs/images/readme/history.svg" width="44" alt=""><br>
+<b>History</b><br>
+Your saved analysis sessions, ready to open again.
+</td>
+</tr>
+<tr>
+<td width="33%" valign="top">
+<img src="docs/images/readme/incident.svg" width="44" alt=""><br>
+<b>Incidents</b><br>
+Review candidates and manual flags that you can dismiss or reopen.
+</td>
+<td width="33%" valign="top">
+<img src="docs/images/readme/reports.svg" width="44" alt=""><br>
+<b>Analytics and reports</b><br>
+Vehicle totals and class mix, exported as PDF or CSV.
+</td>
+<td width="33%" valign="top">
+<img src="docs/images/readme/private.svg" width="44" alt=""><br>
+<b>On-device detection</b><br>
+The model runs on your machine. Video is uploaded only if you save it to the cloud.
+</td>
+</tr>
+</table>
 
 ## Try it in a minute
 
@@ -34,35 +77,30 @@
 2. Go to **Live analysis** and choose **Try sample footage**.
 3. Follow a vehicle through the frame, and switch **Boxes** and **Labels** on or off to compare.
 
-The first run downloads the detection model, so give it a moment.
+> [!TIP]
+> The first run downloads the detection model, so give it a moment.
 
-## Features
-
-| Area | What you get |
-| --- | --- |
-| **Live analysis** | A video file, device camera or shared browser tab, with boxes, type labels, estimated speeds and counts |
-| **Live monitoring** | Four [Iowa DOT traffic cameras](https://www.arcgis.com/home/item.html?id=c4063f200a7b4da5826e2ac86c677cf5), each with its own tracker, counts and camera picker |
-| **History** | Saved analysis sessions for your account |
-| **Incidents** | Automatic review candidates and manual flags to review, dismiss or reopen |
-| **Analytics and reports** | Vehicle totals and class mix, with PDF and CSV export |
-| **Models** | Auto, Fast (YOLO11n) or Balanced (YOLO11s) |
-| **Accounts** | Email or Google sign-in, roles, and light or dark theme |
-
-### Privacy
-
-Detection happens on your device. A copy of the last video file you chose is kept in your browser so it survives a refresh, and you can switch that off under **Storage & privacy**. Video is uploaded only if you choose to save it to cloud storage.
+<details>
+<summary><b>See the landing page</b></summary>
+<br>
+<img src="docs/images/landing.jpg" alt="VisionGuard landing page: a foggy night highway with tracked vehicles" width="100%">
+</details>
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    A[Camera, recording or shared tab] --> B[Video player]
-    B --> C[YOLO11 in a Web Worker]
-    C --> D[One tracker per feed]
-    D --> E[Boxes on a slightly delayed picture]
-    D --> F[History, incidents and reports]
-    F --> G[IndexedDB]
-    F -. optional sync .-> H[Supabase]
+    subgraph device [Your browser]
+        A([Camera, recording<br>or shared tab]) --> B[Video player]
+        B --> C[YOLO11<br>in a Web Worker]
+        C --> D[One tracker<br>per feed]
+        D --> E([Boxes on screen])
+        D --> F[History, incidents<br>and reports]
+        F --> G[(IndexedDB)]
+    end
+    F -. optional sync .-> H[(Supabase)]
+    classDef accent stroke:#dd6b2f,stroke-width:2px
+    class C,D accent
 ```
 
 **Why the live picture is delayed.** A car keeps moving while the detector is working, so drawing the result on the newest frame would leave the box behind the car. The camera grid [holds back up to 60 frames](apps/web/src/monitoring/delayedView.ts) per feed, usually 1 to 2.2 seconds, and the [tracker](apps/web/src/pipeline/tracker/feedTracker.ts) places each box between two real sightings.
@@ -89,7 +127,7 @@ VisionGuard is a portfolio project, not a traffic enforcement system.
 - Live streams can pause, go offline or change direction. The bundled sample works regardless.
 - Review flags are not confirmed offences.
 
-## Getting started
+## Quick start
 
 You need Git, Node.js 22 and a recent Chrome or Edge.
 
