@@ -115,18 +115,14 @@ Three model settings are available: **Auto**, **Fast** (YOLO11n) and **Balanced*
 ## How it works
 
 ```mermaid
-flowchart LR
-    subgraph browser [Your browser]
-        A([Camera, recording<br>or shared tab]) --> B[Video player]
-        B --> C[YOLO11<br>in a Web Worker]
-        C --> D[One tracker<br>per feed]
-        D --> E([Boxes on screen])
-        D --> F[History, incidents<br>and reports]
-        F --> G[(IndexedDB)]
-    end
-    F -. optional sync .-> H[(Supabase)]
+flowchart TD
+    A([Camera, recording or shared tab]) --> B[YOLO11 in a Web Worker]
+    B --> C[One tracker per feed]
+    C --> D([Boxes, types, speeds and counts])
+    C --> E[(History in your browser)]
+    E -. optional sync .-> F[(Supabase)]
     classDef accent stroke:#dd6b2f,stroke-width:2px
-    class C,D accent
+    class B,C accent
 ```
 
 | Stage | What happens |
