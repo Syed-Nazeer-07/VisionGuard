@@ -2,73 +2,89 @@
   <img src="apps/web/public/brand-mark.svg" width="72" alt="VisionGuard logo" />
 
   <h1>VisionGuard</h1>
-  <p><strong>Traffic video analysis that runs in your browser.</strong></p>
-  <p>Detect and follow cars, trucks, buses and motorcycles on live cameras or your own recordings.</p>
-  <p><a href="https://visionguard.syednazeerofficial2007.workers.dev/">Live application</a> &nbsp;·&nbsp; <a href="#getting-started">Quick start</a> &nbsp;·&nbsp; <a href="docs/README.md">Documentation</a></p>
-  <a href="https://github.com/Syed-Nazeer-07/VisionGuard/actions/workflows/ci.yml"><img alt="Main branch CI" src="https://github.com/Syed-Nazeer-07/VisionGuard/actions/workflows/ci.yml/badge.svg?branch=main" /></a>
+  <p><strong>Real-time traffic video analysis that runs in your browser.</strong></p>
+  <p>Detect, track and count cars, trucks, buses and motorcycles on live cameras or your own recordings.<br />No inference server: the model runs on your own machine.</p>
+
+  <p>
+    <a href="https://github.com/Syed-Nazeer-07/VisionGuard/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/Syed-Nazeer-07/VisionGuard/actions/workflows/ci.yml/badge.svg?branch=main" /></a>
+    <img alt="React 19" src="https://img.shields.io/badge/React-19-20232a?logo=react&logoColor=61dafb" />
+    <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white" />
+    <img alt="ONNX Runtime Web" src="https://img.shields.io/badge/ONNX%20Runtime-Web-005ced?logo=onnx&logoColor=white" />
+    <img alt="Cloudflare Workers" src="https://img.shields.io/badge/Cloudflare-Workers-f38020?logo=cloudflare&logoColor=white" />
+  </p>
+
+  <p>
+    <a href="https://visionguard.syednazeerofficial2007.workers.dev/"><strong>Open the live app</strong></a>
+    &nbsp;·&nbsp; <a href="#getting-started">Run it locally</a>
+    &nbsp;·&nbsp; <a href="#how-it-works">How it works</a>
+    &nbsp;·&nbsp; <a href="docs/README.md">Documentation</a>
+  </p>
 </div>
 
-## Try the motorway sample
+![VisionGuard Live analysis: cars and trucks boxed on a motorway, with counts by type and a vehicle list](docs/images/live-analysis.jpg)
 
-1. [Open VisionGuard](https://visionguard.syednazeerofficial2007.workers.dev/) in Chrome or Edge and sign in.
-2. Open **Live analysis** and select **Try sample footage**. The included A40 clip lets you test the detector without uploading a video.
-3. Follow a vehicle through the frame. Toggle **Boxes** and **Labels** to compare the overlay with the original footage.
+<p align="center"><sub>A40 footage by <a href="https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm">Kathinka Engels</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Resized, muted and annotated with detections.</sub></p>
 
-![VisionGuard tracking cars and trucks on the A40, with the on-screen count broken down by vehicle type](docs/images/live-analysis.jpg)
+## Try it in a minute
 
-<sub>A40 footage by <a href="https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm">Kathinka Engels</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Resized, muted and annotated with detections.</sub>
+1. [Open VisionGuard](https://visionguard.syednazeerofficial2007.workers.dev/) in a recent Chrome or Edge and sign in.
+2. Go to **Live analysis** and choose **Try sample footage**.
+3. Follow a vehicle through the frame, and switch **Boxes** and **Labels** on or off to compare.
 
-## Live monitoring
-
-The monitoring grid shows four [Iowa DOT cameras](https://www.arcgis.com/home/item.html?id=c4063f200a7b4da5826e2ac86c677cf5). Each feed has its own tracker, vehicle counts and camera picker. [Camera sources](apps/web/src/monitoring/sources.ts) · [Monitoring guide](docs/LIVE_MONITORING.md)
-
-**Why delay a live picture?** A car can travel across the frame while the detector is processing it. Drawing that result on the newest frame puts the box behind the car. The grid [buffers up to 60 frames](apps/web/src/monitoring/delayedView.ts) per feed and targets a delay of 1–2.2 seconds. The [tracker](apps/web/src/pipeline/tracker/feedTracker.ts) can then estimate the car’s position between sightings.
+The first run downloads the detection model, so give it a moment.
 
 ## Features
 
 | Area | What you get |
 | --- | --- |
-| Live monitoring | Four live HLS cameras, a camera picker per tile, fullscreen and automatic reconnect |
-| Live analysis | Local video, device camera or shared browser tab; boxes and labels on or off |
-| History | Saved analysis sessions for your account |
-| Incidents | Automatic review candidates and manual flags that you can review, dismiss or reopen |
-| Analytics and reports | Vehicle totals and class mix, with PDF and CSV export |
-| Models | Auto, Fast (YOLO11n) or Balanced (YOLO11s) |
-| Accounts | Email or Google sign-in, roles, and light or dark theme |
+| **Live analysis** | A video file, device camera or shared browser tab, with boxes, type labels, estimated speeds and counts |
+| **Live monitoring** | Four [Iowa DOT traffic cameras](https://www.arcgis.com/home/item.html?id=c4063f200a7b4da5826e2ac86c677cf5), each with its own tracker, counts and camera picker |
+| **History** | Saved analysis sessions for your account |
+| **Incidents** | Automatic review candidates and manual flags to review, dismiss or reopen |
+| **Analytics and reports** | Vehicle totals and class mix, with PDF and CSV export |
+| **Models** | Auto, Fast (YOLO11n) or Balanced (YOLO11s) |
+| **Accounts** | Email or Google sign-in, roles, and light or dark theme |
 
-Detection runs on your own device with WebGPU, or WASM where WebGPU is unavailable. Footage is not uploaded unless you choose to save a video to cloud storage.
+### Privacy
 
-## Limits
-
-VisionGuard is a portfolio project and a release candidate, not a traffic enforcement system.
-
-- Small, distant, dark or glare-lit vehicles are often missed, so night results are much weaker than daytime ones.
-- Speeds come from a single uncalibrated camera. They are rough estimates and can be far from the true speed.
-- A road sign or other object can occasionally be boxed as a vehicle.
-- Live streams can pause, go offline or change direction. Use the bundled sample to reproduce an issue independently of camera availability.
-- Review flags are not confirmed offences.
+Detection happens on your device. A copy of the last video file you chose is kept in your browser so it survives a refresh, and you can switch that off under **Storage & privacy**. Video is uploaded only if you choose to save it to cloud storage.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    A[Camera / recording / shared tab] --> B[Video player]
-    B --> C[YOLO11 ONNX worker]
+    A[Camera, recording or shared tab] --> B[Video player]
+    B --> C[YOLO11 in a Web Worker]
     C --> D[One tracker per feed]
-    D --> E[Boxes drawn on a slightly delayed picture]
-    D --> F[Session history, incidents and reports]
+    D --> E[Boxes on a slightly delayed picture]
+    D --> F[History, incidents and reports]
     F --> G[IndexedDB]
     F -. optional sync .-> H[Supabase]
 ```
 
+**Why the live picture is delayed.** A car keeps moving while the detector is working, so drawing the result on the newest frame would leave the box behind the car. The camera grid [holds back up to 60 frames](apps/web/src/monitoring/delayedView.ts) per feed, usually 1 to 2.2 seconds, and the [tracker](apps/web/src/pipeline/tracker/feedTracker.ts) places each box between two real sightings.
+
+**How a vehicle gets its label.** Each vehicle keeps one identity, and its type is decided by all its sightings together. Close, fully visible views count for more than distant or cut-off ones.
+
 | Layer | Technology |
 | --- | --- |
 | Frontend | React 19, TypeScript, Vite |
-| Inference | YOLO11, ONNX Runtime Web, Web Workers |
+| Inference | YOLO11, ONNX Runtime Web (WebGPU, with WASM fallback), Web Workers |
+| Video | HLS with hls.js |
 | Accounts and data | Supabase Auth and PostgreSQL with row-level security, IndexedDB |
 | Optional video storage | Backblaze B2 through Supabase Edge Functions |
 | Hosting | Cloudflare Workers |
-| Checks | Vitest, Oxlint, Chrome smoke tests and GitHub Actions |
+| Quality | Vitest, Oxlint, browser smoke tests, GitHub Actions |
+
+## Limits
+
+VisionGuard is a portfolio project, not a traffic enforcement system.
+
+- Small, distant, dark or glare-lit vehicles are often missed, so night results are much weaker than daytime ones.
+- Cars, trucks and buses can be mistaken for one another, especially on low-resolution camera views.
+- Speeds come from a single uncalibrated camera. They are rough estimates and can be far from the true speed.
+- Live streams can pause, go offline or change direction. The bundled sample works regardless.
+- Review flags are not confirmed offences.
 
 ## Getting started
 
@@ -80,9 +96,19 @@ cd VisionGuard
 npm ci
 ```
 
-**Model.** Weights are not committed. Put a compatible YOLO11s ONNX export at `apps/web/public/models/yolo11s.onnx`, or set `VITE_YOLO_MODEL_URL` in `apps/web/.env.local`. See [model setup](docs/MODEL_SETUP.md).
+> [!IMPORTANT]
+> Model weights are not committed. Put a compatible YOLO11s ONNX export at `apps/web/public/models/yolo11s.onnx`, or set `VITE_YOLO_MODEL_URL` in `apps/web/.env.local`. See [model setup](docs/MODEL_SETUP.md).
 
-**Optional cloud setup.** Add the following public settings to `apps/web/.env.local` if you want Supabase. See [the environment template](apps/web/.env.example) for the full list.
+```bash
+npm run dev
+```
+
+Open [localhost:3000](http://localhost:3000). Without cloud settings the app uses a local demo adapter with sample records.
+
+<details>
+<summary><strong>Optional: connect your own Supabase project</strong></summary>
+
+Add these public values to `apps/web/.env.local`, then restart the dev server. [The environment template](apps/web/.env.example) lists the rest.
 
 ```env
 VITE_SUPABASE_URL=https://YOUR-PROJECT.supabase.co
@@ -90,9 +116,9 @@ VITE_SUPABASE_ANON_KEY=YOUR_PUBLIC_PUBLISHABLE_KEY
 VITE_VIDEO_STORAGE_PROVIDER=b2
 ```
 
-Without them the app uses a local demo adapter with sample records. Never put service-role keys, OAuth secrets or B2 keys in browser variables or commits.
+Never put service-role keys, OAuth secrets or B2 keys in browser variables or commits.
 
-Run `npm run dev` and open [localhost:3000](http://localhost:3000). Restart the dev server after changing model settings.
+</details>
 
 ## Development
 
@@ -105,27 +131,26 @@ npm run test:tracking-eval
 npm run test:deploy
 ```
 
-```text
-apps/web/   Browser app, detector worker and tests
-worker/     Cloudflare Worker
-supabase/   Migrations, edge functions and email templates
-scripts/    Build checks and model tools
-docs/       Setup, architecture and operations
-```
+| Path | Contents |
+| --- | --- |
+| `apps/web/` | Browser app, detector worker and tests |
+| `worker/` | Cloudflare Worker |
+| `supabase/` | Migrations, edge functions and email templates |
+| `scripts/` | Build checks and model tools |
+| `docs/` | Setup, architecture and operations |
 
-## Report a tracking issue
+## Contributing
 
-[Open an issue](https://github.com/Syed-Nazeer-07/VisionGuard/issues/new) with the source, timestamp, browser, inference backend (WebGPU or WASM) and what you expected to see. For example, tell us if a truck changes ID after a car passes in front of it. Keep private footage and account details out of public reports.
+Found a tracking problem? [Open an issue](https://github.com/Syed-Nazeer-07/VisionGuard/issues/new) with the source, timestamp, browser and what you expected to see. Keep private footage and account details out of public reports.
 
-## More
+[Contributing guide](CONTRIBUTING.md) &nbsp;·&nbsp; [Security policy](SECURITY.md) &nbsp;·&nbsp; [Media credits](docs/MEDIA_CREDITS.md)
 
-- [Documentation](docs/README.md)
-- [Contributing](CONTRIBUTING.md)
-- [Security](SECURITY.md)
-- [Media credits](docs/MEDIA_CREDITS.md)
+## License
 
 A repository-wide software license has not been selected. Third-party code, model weights and media remain under their own licenses.
 
 ---
 
-Built and maintained by [Syed Nazeer](https://github.com/Syed-Nazeer-07).
+<div align="center">
+  Built and maintained by <a href="https://github.com/Syed-Nazeer-07">Syed Nazeer</a>.
+</div>
