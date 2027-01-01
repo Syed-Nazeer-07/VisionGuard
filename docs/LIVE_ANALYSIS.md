@@ -19,9 +19,8 @@ The former YouTube URL form was only a bookmark launcher, so it has been
 removed from the interface.
 
 1. Open and play a permitted YouTube video/live stream in a separate
-   Microsoft Edge or Chrome tab. You can use VisionGuard's small
-   **YouTube footage** shortcut or navigate to YouTube normally.
-2. Return to VisionGuard → **Live analysis** → **Existing browser tab**.
+   Microsoft Edge or Chrome tab.
+2. Return to VisionGuard → **Live analysis** → **Browser tab**.
 3. In the browser's Share picker, choose the **Edge Tab / Chrome Tab**
    category, select the already-playing YouTube tab and click **Share**.
    Never choose Entire Screen or Window: those can show VisionGuard
@@ -63,6 +62,9 @@ continue after its sharing permission is revoked.
   to the signed-in user's cloud metadata when available. Continuing a
   currently connected tab across VisionGuard pages keeps the same analysis
   session; stopping and sharing again starts a new session.
+- **Uploaded video:** the last file you opened is kept in this browser with
+  its position, so it is still there after changing pages or reopening the
+  app. Close video leaves a Reopen button. Turn this off in Settings → Storage.
 - **Original video bytes:** no YouTube footage is recorded/uploaded by
   this workflow. Local files can optionally be retained on the device
   and explicitly uploaded to **Backblaze B2**, never Supabase Storage.

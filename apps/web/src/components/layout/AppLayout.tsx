@@ -2,9 +2,8 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity, Grid2X2, BarChart3, Clock3, FileKey, FileText, FolderSearch, LayoutDashboard, LogOut, Menu,
-  PanelLeftClose, PanelLeftOpen, Settings, Square, UserCog, Users, X
+  PanelLeftClose, PanelLeftOpen, Settings, UserCog, Users, X
 } from 'lucide-react';
-import { MONITOR_SOURCES } from '../../monitoring/sources';
 import { ThemeControl } from '../theme/ThemeControl';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { useAuthStore } from '../../store/auth';
@@ -19,9 +18,7 @@ import '../../styles/app.css';
 // Load the inference workspace only after requested, but preserve its state
 // once visited so playback and tab capture survive workspace navigation.
 const RealtimeAnalyze = lazy(() => import('../../pages/RealtimeAnalyze'));
-const loadMonitor = () => import('../../pages/LiveMonitoring');
-const LiveMonitoring = lazy(loadMonitor);
-const cameraOrigins = new Set(MONITOR_SOURCES.map(source => new URL(source.url).origin));
+const LiveMonitoring = lazy(() => import('../../pages/LiveMonitoring'));
 
 const EVERYONE = ['Viewer', 'Operator', 'Supervisor', 'Admin'];
 const PRIMARY_NAV = [
@@ -65,7 +62,6 @@ export function AppLayout() {
   const [analysisMounted, setAnalysisMounted] = useState(activeAnalyze);
   const activeMonitor = location.pathname === '/app/monitor';
   const [monitorMounted, setMonitorMounted] = useState(activeMonitor);
-  const [monitorRunning, setMonitorRunning] = useState(false);
   const route = location.pathname === '/app' ? '/app/overview' : location.pathname;
   const displayName = profile?.name || (user?.user_metadata?.full_name as string | undefined) || user?.email || 'Member';
   const initial = displayName.trim().slice(0, 1).toUpperCase() || 'U';
@@ -111,12 +107,15 @@ export function AppLayout() {
     };
   }, [mobileOpen, smallViewport]);
   useEffect(() => { if (activeAnalyze) setAnalysisMounted(true); }, [activeAnalyze]);
-  useEffect(() => { if (activeMonitor) setMonitorMounted(true); }, [activeMonitor]);
+  // The cameras connect as soon as the workspace has settled, whichever page is
+  // open, so that their video is already playing when Live monitoring is opened.
   useEffect(() => {
-    const listener = (event: Event) => setMonitorRunning(Boolean((event as CustomEvent<{active: boolean}>).detail?.active));
-    window.addEventListener('visionguard:monitor-status', listener);
-    return () => window.removeEventListener('visionguard:monitor-status', listener);
-  }, []);
+    if (activeMonitor) { setMonitorMounted(true); return; }
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (monitorMounted || connection?.saveData) return;
+    const timer = window.setTimeout(() => setMonitorMounted(true), 1200);
+    return () => window.clearTimeout(timer);
+  }, [activeMonitor, monitorMounted]);
   useEffect(() => {
     const onStatus = (event: Event) => {
       const detail = (event as CustomEvent<{active: boolean}>).detail;
@@ -136,38 +135,18 @@ export function AppLayout() {
     navigate('/login', { replace: true });
   };
 
-  function warmCameraHosts() {
-    // Warm the player module on navigation intent, without starting video.
-    void loadMonitor().catch(() => { /* Navigation retries a failed prefetch. */ });
-    for (const origin of cameraOrigins) {
-      if (document.head.querySelector('link[rel="preconnect"][href="' + origin + '"]')) continue;
-      const link = document.createElement('link');
-      link.rel = 'preconnect';
-      link.href = origin;
-      link.crossOrigin = 'anonymous';
-      document.head.append(link);
-    }
-  }
-
   const navItem = (item: NavItem) => {
     const active = route === item.to;
     const Icon = item.icon;
-    const monitoring = item.to === '/app/monitor' && monitorRunning;
     return <div key={item.to} className="vg-nav-row">
       <Link to={item.to} title={compactSidebar ? item.label : undefined}
         aria-current={active ? 'page' : undefined}
         aria-label={item.label}
-        onPointerEnter={item.to === '/app/monitor' ? warmCameraHosts : undefined}
-        onFocus={item.to === '/app/monitor' ? warmCameraHosts : undefined}
         onClick={() => setMobileOpen(false)}
         className={'vg-side-nav-item px-3 ' + (compactSidebar ? 'justify-center ' : '')}>
         <Icon size={18} strokeWidth={active ? 2.15 : 1.8} className="shrink-0"/>
         {!compactSidebar && <span className="truncate">{item.label}</span>}
-        {monitoring && <span title="Monitoring is active" className="vg-monitor-nav-dot" aria-label="Monitoring active"/>}
       </Link>
-      {monitoring && !activeMonitor && <button type="button" className="vg-nav-stop"
-        aria-label="Stop background monitoring" title="Stop monitoring"
-        onClick={() => window.dispatchEvent(new Event('visionguard:stop-monitoring'))}><Square size={11}/></button>}
     </div>;
   };
 

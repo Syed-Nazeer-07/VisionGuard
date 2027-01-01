@@ -16,14 +16,14 @@ export function useLocalRetention(refs: AnalysisRefs, state: AnalysisState, {
   setCloudStarting: (starting: boolean) => void;
 }) {
   const { activeRunRef, currentFileRef, videoRef, inputRef, uploadGenerationRef, activeRef, persistenceQueueRef } = refs;
-  const { setSaveVideo, setStreamHealth, setStorage, setUnavailableOriginal, setError } = state;
+  const { setStreamHealth, setUnavailableOriginal, setError } = state;
 
   const location = useLocation();
   const navigate = useNavigate();
 
   const acceptFile = async (file: File) => {
     if (!/\.(mp4|m4v|webm|mov|mkv)$/i.test(file.name) && !file.type.startsWith('video/')) {
-      setError('Choose a valid video file. H.264 MP4 provides the broadest Edge compatibility.');
+      setError('That is not a video file. MP4 (H.264) works in every browser.');
       return;
     }
     uploadGenerationRef.current += 1;
@@ -46,7 +46,8 @@ export function useLocalRetention(refs: AnalysisRefs, state: AnalysisState, {
     const runId = activeRunRef.current;
     if (ownerId) setVideoClosed(ownerId, false);
     const shouldSave = ownerId && keepsVideo(ownerId);
-    setStorage(shouldSave ? 'saving' : 'not-saved');
+    // Ask the browser not to clear the kept copy when it runs short of space.
+    if (shouldSave) void navigator.storage?.persist?.().catch(() => {});
     persistenceQueueRef.current = persistenceQueueRef.current.catch(() => {}).then(async () => {
       if (generation !== uploadGenerationRef.current) return;
       if (!shouldSave) {
@@ -58,12 +59,10 @@ export function useLocalRetention(refs: AnalysisRefs, state: AnalysisState, {
       if (generation !== uploadGenerationRef.current) return;
       await localAnalysisStorage.clearAnalysis(ownerId ?? undefined);
       await localAnalysisStorage.savePosition(0, ownerId ?? undefined);
-      setStorage(shouldSave ? 'saved' : 'not-saved');
     });
     void persistenceQueueRef.current.catch(e => {
       if (generation !== uploadGenerationRef.current) return;
-      setStorage('error');
-      setError('Local video retention failed (check available browser storage). The video can still play: ' + String(e));
+      setError('This video plays, but it could not be kept on this device, so it will have to be chosen again next time: ' + String(e));
     });
   };
 
@@ -83,7 +82,7 @@ export function useLocalRetention(refs: AnalysisRefs, state: AnalysisState, {
       ]);
       if (request !== uploadGenerationRef.current || !activeRef.current) return;
       if (!saved) {
-        setError('The previous file cannot be reopened automatically. Choose the original again; with local retention enabled, VisionGuard now stores a real file copy instead of an expiring file permission.');
+        setError('This video is no longer kept on this device. Choose the file again.');
         return;
       }
       await activityLedger.load(ownerId);
@@ -97,7 +96,6 @@ export function useLocalRetention(refs: AnalysisRefs, state: AnalysisState, {
       setVideoClosed(ownerId, false);
       attachVideo(file, saved.name, savedPosition,
         saved.runId || localStorage.getItem('visionguard:video-run:' + ownerId) || undefined);
-      setStorage('saved');
     } catch (error) {
       if (request !== uploadGenerationRef.current || !activeRef.current) return;
       setError(error instanceof ExpiredLocalVideoPermissionError ? error.message :
@@ -106,25 +104,5 @@ export function useLocalRetention(refs: AnalysisRefs, state: AnalysisState, {
     }
   };
 
-  const changeSaveVideo = (checked: boolean) => {
-    if (!ownerId) return;
-    setSaveVideo(checked);
-    localStorage.setItem('visionguard:save-video:' + ownerId, checked ? 'yes' : 'no');
-    const file = currentFileRef.current;
-    const runId = activeRunRef.current;
-    setStorage(checked && file ? 'saving' : 'not-saved');
-    persistenceQueueRef.current = persistenceQueueRef.current.catch(() => {}).then(async () => {
-      if (!checked) {
-        await localAnalysisStorage.clearVideo(ownerId);
-        await localAnalysisStorage.clearPosition(ownerId);
-        localStorage.removeItem('visionguard:video-run:' + ownerId);
-      } else if (file) {
-        await localAnalysisStorage.saveVideo(file, file.name, ownerId, runId);
-      }
-    });
-    void persistenceQueueRef.current.then(() => setStorage(checked && file ? 'saved' : 'not-saved'))
-      .catch(e => { setStorage('error'); setError('Could not save video locally: ' + String(e)); });
-  };
-
-  return { acceptFile, chooseVideo, reopenSavedVideo, changeSaveVideo };
+  return { acceptFile, chooseVideo, reopenSavedVideo };
 }

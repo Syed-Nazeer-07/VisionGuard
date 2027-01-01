@@ -1,5 +1,3 @@
-/** Keep a speed reading in every available label size when there is real
- * speed evidence. IDs and then class names yield space before speed does. */
 export interface VehicleLabelSource {
   id: number;
   className: string;
@@ -9,19 +7,29 @@ export interface VehicleLabelSource {
   provisional?: boolean;
 }
 
-export function vehicleOverlayLabels(track: VehicleLabelSource, idPrefix = '#'): readonly [string, string, string] {
-  const vehicleClass = track.className.trim().toUpperCase() || 'VEHICLE';
-  if (track.provisional) return [vehicleClass, vehicleClass, vehicleClass];
-  const identity = idPrefix + track.id + ' ' + vehicleClass;
-  const speed = vehicleSpeedLabel(track);
-  return speed ? [identity + ' ' + speed, vehicleClass + ' ' + speed, speed] : [identity, identity, vehicleClass];
+const typeName = (className: string) => {
+  const name = className.trim().toLowerCase() || 'vehicle';
+  return name[0].toUpperCase() + name.slice(1);
+};
+
+/** An estimate, and marked as one. Empty where there is none to trust. */
+function speedText(track: VehicleLabelSource) {
+  const kmh = track.speedKmh;
+  if (track.provisional || track.isPredicted || kmh == null || !Number.isFinite(kmh) || kmh < 0 || kmh > 170) return '';
+  return track.motion === 'stopped' ? 'stopped' : '≈' + Math.round(kmh) + ' km/h';
 }
 
-/** A speed where the road has been measured, otherwise whether it is moving. */
+/** The text on the video: type and number, then speed where the road has been
+ * measured. The wording never varies, so a label keeps its size. */
+export function vehicleLabel(track: VehicleLabelSource) {
+  const type = typeName(track.className);
+  if (track.provisional) return type;
+  const speed = speedText(track);
+  return type + ' ' + track.id + (speed && ' · ' + speed);
+}
+
+/** For the list beside the video: a speed, or else whether it is moving. */
 export function vehicleSpeedLabel(track: VehicleLabelSource) {
   if (track.provisional || track.isPredicted) return '';
-  if (track.motion === 'stopped') return 'stopped';
-  const kmh = track.speedKmh;
-  if (kmh != null && Number.isFinite(kmh) && kmh >= 0 && kmh <= 160) return '≈' + Math.round(kmh) + ' km/h';
-  return track.motion ?? '';
+  return speedText(track) || (track.motion ?? '');
 }

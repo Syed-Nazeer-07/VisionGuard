@@ -7,11 +7,15 @@ export type FeedStatus = 'idle' | 'connecting' | 'live' | 'buffering' | 'offline
 export interface FeedElements { video: HTMLVideoElement; overlay: HTMLCanvasElement }
 export type FeedEvent = { status: FeedStatus; message?: string };
 
+const SLEEP_AFTER_MS = 180_000;
+
 interface Props {
   source: MonitorSource;
   enabled: boolean;
   active?: boolean;
   attempt: number;
+  /** Shown until the first live picture arrives. */
+  poster?: string;
   register: (elements: FeedElements | null) => void;
   onStatus: (event: FeedEvent) => void;
   onFrame: (mediaTime: number) => void;
@@ -19,9 +23,10 @@ interface Props {
 
 /** Direct, credential-free HLS playback. No service-side relay or media recording.
  * A real advancing decoded frame, not a manifest or playing event, means live. */
-export function MonitorFeed({ source, enabled, active = true, attempt, register, onStatus, onFrame }: Props) {
+export function MonitorFeed({ source, enabled, active = true, attempt, poster, register, onStatus, onFrame }: Props) {
   const activeRef = useRef(active);
   activeRef.current = active;
+  const visibility = useRef<() => void>(() => {});
   const video = useRef<HTMLVideoElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
   const handlers = useRef({ register, onStatus, onFrame });
@@ -43,6 +48,18 @@ export function MonitorFeed({ source, enabled, active = true, attempt, register,
     let frameId = 0, raf = 0, loadedAt = performance.now(), lastTime = -1;
     let current: FeedStatus = 'connecting';
     const recentStalls: number[] = [];
+    // Off screen for a few minutes: stop downloading video nobody sees.
+    let hiddenSince = background ? performance.now() : 0, asleep = false;
+    function sleep() {
+      asleep = true;
+      hls?.stopLoad();
+      v.pause();
+    }
+    function wake() {
+      asleep = false;
+      hls?.startLoad(-1);
+      if (hls && Number.isFinite(hls.liveSyncPosition)) v.currentTime = hls.liveSyncPosition!;
+    }
     function report(status: FeedStatus, message?: string) {
       if (closed || (current === status && !message)) return;
       if (status === 'buffering' && current === 'live' && !recovering) recentStalls.push(performance.now());
@@ -164,7 +181,9 @@ export function MonitorFeed({ source, enabled, active = true, attempt, register,
     // the HLS connection otherwise and recover on return.
     function backgroundTick() {
       const nowHidden = document.hidden || !activeRef.current;
+      if (nowHidden && !background) hiddenSince = performance.now();
       if (background && !nowHidden) {
+        if (asleep) wake();
         loadedAt = performance.now();
         triedLiveSeek = false;
         recentStalls.length = 0;
@@ -180,12 +199,15 @@ export function MonitorFeed({ source, enabled, active = true, attempt, register,
         decoded(v.currentTime);
       }
     }
+    visibility.current = backgroundTick;
     v.addEventListener('timeupdate', backgroundTick);
     document.addEventListener('visibilitychange', backgroundTick);
     const watchdog = window.setInterval(() => {
       if (failed || recovering) return;
       backgroundTick();
       if (background) {
+        if (asleep) return;
+        if (performance.now() - hiddenSince > SLEEP_AFTER_MS && v.readyState >= 2) { sleep(); return; }
         // Never reconnect just because the OS/browser suppresses presentation.
         if (v.paused && !v.ended && v.readyState >= 2) play();
         return;
@@ -205,6 +227,7 @@ export function MonitorFeed({ source, enabled, active = true, attempt, register,
     }, 1000);
     return () => {
       closed = true;
+      visibility.current = () => {};
       clearInterval(watchdog);
       clearTimeout(reconnectTimer);
       if (frameId) v.cancelVideoFrameCallback(frameId);
@@ -219,9 +242,11 @@ export function MonitorFeed({ source, enabled, active = true, attempt, register,
       releaseMedia();
     };
   }, [source, enabled, attempt]);
+  // Coming back to the page resumes at once, not at the next check.
+  useEffect(() => { visibility.current(); }, [active]);
 
   return <div className="vg-monitor-media">
-    <video ref={video} muted playsInline autoPlay preload="auto" crossOrigin="anonymous" aria-label={source.name + ' video'} />
+    <video ref={video} muted playsInline autoPlay preload="auto" poster={poster} crossOrigin="anonymous" aria-label={source.name + ' video'} />
     <canvas ref={overlay} className="vg-monitor-overlay" aria-hidden="true" />
   </div>;
 }

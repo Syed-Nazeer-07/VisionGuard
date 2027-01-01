@@ -21,17 +21,16 @@ export function useSavedVideo(refs: AnalysisRefs, state: AnalysisState, {
   stopWebcam: () => void;
 }) {
   const { activeRunRef, currentFileRef, videoRef, urlRef, uploadGenerationRef, activeRef, trackerRef } = refs;
-  const { setSaveVideo, setStreamHealth, setKeepTabConnected, setUrl, setFilename, setReadyVideo, setDuration,
-    setPosition, setPlaying, setAnalyzedFrames, setDetectionCount, setStorage, setCloudPlaybackActive,
+  const { setStreamHealth, setKeepTabConnected, setUrl, setFilename, setReadyVideo, setDuration,
+    setPosition, setPlaying, setAnalyzedFrames, setDetectionCount, setCloudPlaybackActive,
     setCloudPlaybackLoading, setUnavailableOriginal, setError } = state;
   const location = useLocation();
   const navigate = useNavigate();
 
   useEffect(() => {
-    setSaveVideo(ownerId ? keepsVideo(ownerId) : false);
     setKeepTabConnected(ownerId
       ? localStorage.getItem('visionguard:keep-tab-on-navigation:' + ownerId) === 'yes' : false);
-  }, [ownerId, setKeepTabConnected, setSaveVideo]);
+  }, [ownerId, setKeepTabConnected]);
 
   useEffect(() => {
     let alive = true;
@@ -66,7 +65,6 @@ export function useSavedVideo(refs: AnalysisRefs, state: AnalysisState, {
       currentFileRef.current = file;
       const savedRunId = saved.runId || localStorage.getItem('visionguard:video-run:' + ownerId) || undefined;
       attachVideo(file, saved.name, savedPosition, savedRunId);
-      setStorage('saved');
     }).catch(e => {
       if (alive && generation === uploadGenerationRef.current) {
         setError(e instanceof ExpiredLocalVideoPermissionError ? e.message :
@@ -75,7 +73,7 @@ export function useSavedVideo(refs: AnalysisRefs, state: AnalysisState, {
     });
     return () => { alive = false; };
   }, [
-    attachVideo, ownerId, location.search, stopWebcam, setStorage, activeRunRef, urlRef, setError,
+    attachVideo, ownerId, location.search, stopWebcam, activeRunRef, urlRef, setError,
     uploadGenerationRef, currentFileRef, setStreamHealth, videoRef
   ]);
 
@@ -122,7 +120,6 @@ export function useSavedVideo(refs: AnalysisRefs, state: AnalysisState, {
           stopWebcam();
           currentFileRef.current = file;
           attachVideo(file, retained.name);
-          setStorage('saved');
           setUnavailableOriginal(null);
           setError('The cloud original was not uploaded. Opened the matching video retained on this device instead.');
           setCloudPlaybackLoading(false);
@@ -166,7 +163,6 @@ export function useSavedVideo(refs: AnalysisRefs, state: AnalysisState, {
       currentFileRef.current = null;
       setCloudPlaybackActive(true);
       setUnavailableOriginal(null);
-      setStorage('not-saved');
       setFilename(data.filename);
         setReadyVideo(false);
       setPlaying(false);
@@ -191,7 +187,7 @@ export function useSavedVideo(refs: AnalysisRefs, state: AnalysisState, {
   }, [
     location.search, location.pathname, active, ownerId, resetTracks, attachVideo, navigate, qualityEnabled,
     setCloudPlaybackActive, activeRef, trackerRef, activeRunRef, setDuration, setError, uploadGenerationRef,
-    setPlaying, videoRef, setReadyVideo, setUrl, stopWebcam, setStorage, setFilename, setCloudPlaybackLoading,
+    setPlaying, videoRef, setReadyVideo, setUrl, stopWebcam, setFilename, setCloudPlaybackLoading,
     setPosition, urlRef, setAnalyzedFrames, currentFileRef, setUnavailableOriginal, setDetectionCount
   ]);
 }

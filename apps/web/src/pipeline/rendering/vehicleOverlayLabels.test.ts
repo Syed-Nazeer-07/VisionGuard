@@ -1,25 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { vehicleOverlayLabels } from './vehicleOverlayLabels';
+import { vehicleLabel, vehicleSpeedLabel } from './vehicleOverlayLabels';
 
-describe('vehicle type and speed labels',()=>{
-  it.each(['car','truck','bus','motorcycle','bicycle','bus/truck'])('keeps speed even when the %s label needs to be shortened', className=>{
-    const [full,compact,short]=vehicleOverlayLabels({id:42,className,speedKmh:37.4});
-    expect(full).toBe('#42 '+className.toUpperCase()+' ≈37 km/h');
-    expect(compact).toBe(className.toUpperCase()+' ≈37 km/h');
-    expect(short).toBe('≈37 km/h');
+describe('vehicle type and speed labels', () => {
+  it.each(['car', 'truck', 'bus', 'motorcycle', 'bicycle'])('names a %s with its number and estimated speed', className => {
+    const name = className[0].toUpperCase() + className.slice(1);
+    expect(vehicleLabel({ id: 42, className, speedKmh: 37.4 })).toBe(name + ' 42 · ≈37 km/h');
   });
-  it('says moving or stopped where there is no measured speed',()=>{
-    expect(vehicleOverlayLabels({id:7,className:'car',speedKmh:null,motion:'moving'})).toEqual(['#7 CAR moving','CAR moving','moving']);
-    expect(vehicleOverlayLabels({id:7,className:'car',speedKmh:0,motion:'stopped'})[1]).toBe('CAR stopped');
-    expect(vehicleOverlayLabels({id:7,className:'car',speedKmh:64,motion:'moving'})[1]).toBe('CAR ≈64 km/h');
-    expect(vehicleOverlayLabels({id:7,className:'car',motion:'moving',isPredicted:true})[1]).toBe('#7 CAR');
+  it('shows type and number on the video where there is no speed, and the motion in the list', () => {
+    const moving = { id: 7, className: 'car', speedKmh: null, motion: 'moving' as const };
+    expect(vehicleLabel(moving)).toBe('Car 7');
+    expect(vehicleSpeedLabel(moving)).toBe('moving');
+    expect(vehicleSpeedLabel({ ...moving, speedKmh: 64 })).toBe('≈64 km/h');
+    expect(vehicleSpeedLabel({ ...moving, speedKmh: 0, motion: 'stopped' })).toBe('stopped');
   });
-  it('shows an unobtrusive class and ID when speed is unavailable or unreliable',()=>{
-    for(const data of [{speedKmh:null},{speedKmh:90,isPredicted:true},{speedKmh:-1},{speedKmh:161},{speedKmh:NaN}]){
-      expect(vehicleOverlayLabels({id:6,className:'car',...data})).toEqual(['#6 CAR','#6 CAR','CAR']);
+  it('never shows a speed that is missing, guessed or impossible', () => {
+    for (const data of [{ speedKmh: null }, { speedKmh: 90, isPredicted: true }, { speedKmh: -1 }, { speedKmh: 171 }, { speedKmh: NaN }]) {
+      expect(vehicleLabel({ id: 6, className: 'car', ...data })).toBe('Car 6');
+      expect(vehicleSpeedLabel({ id: 6, className: 'car', ...data })).toBe('');
     }
-    expect(vehicleOverlayLabels({id:1,className:'car',speedKmh:0})).toEqual(['#1 CAR ≈0 km/h','CAR ≈0 km/h','≈0 km/h']);
-    expect(vehicleOverlayLabels({id:1,className:'car',speedKmh:70,provisional:true})).toEqual(['CAR','CAR','CAR']);
-    expect(vehicleOverlayLabels({id:42,className:'truck',speedKmh:42},'C2-')[0]).toBe('C2-42 TRUCK ≈42 km/h');
+    expect(vehicleLabel({ id: 1, className: 'car', speedKmh: 70, provisional: true })).toBe('Car');
   });
 });

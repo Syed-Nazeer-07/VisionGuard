@@ -1,11 +1,10 @@
-import { useCallback, useEffect } from 'react';
-import { flushSync } from 'react-dom';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LiveTelemetry } from '../components/analysis/LiveTelemetry';
 import { CompositePlayer } from '../components/analysis/CompositePlayer';
-import { AnalysisSources } from '../components/analysis/AnalysisSources';
-import { AlertTriangle, Film, RefreshCw, ScanLine, Upload, X } from 'lucide-react';
-import { localAnalysisStorage, setVideoClosed } from '../services/localAnalysisStorage';
+import { UploadArea } from '../components/analysis/UploadArea';
+import { AlertTriangle, CloudUpload, Film, RefreshCw, ScanLine, Upload, X } from 'lucide-react';
+import { keepsVideo, localAnalysisStorage, setVideoClosed, videoClosed } from '../services/localAnalysisStorage';
 import { activityLedger } from '../services/activityLedger';
 import { shouldShowDetectorRetry } from '../services/detectorStartupPolicy';
 import { serializeQualityTrace } from '../services/qualityTrace';
@@ -25,7 +24,6 @@ import { useInferenceLoop } from './analysis/useInferenceLoop';
 import { useOverlayPainter } from './analysis/useOverlayPainter';
 import { AnalysisHeader } from './analysis/AnalysisHeader';
 import { PlayerVideo } from './analysis/PlayerVideo';
-import { StoragePanel } from './analysis/StoragePanel';
 import { SAMPLE_URL, SAMPLE_NAME } from './analysis/shared';
 
 // `demo` is the public page: the sample clip only, and nothing is read from or
@@ -43,13 +41,12 @@ export default function RealtimeAnalyze({ active = true, demo = false }: { activ
     inFlightTimeoutRef, generationRef, lastCapturedTimeRef, grayRef, trackerRef, viewRef, resultsRef,
     lastResultMediaRef, autoIncidentDetectorRef, lastEstimateSaveAtRef, persistenceQueueRef,
     firstFrameResolveRef, paintCountRef, labelAnchorsRef, showBoxesRef, completionTimesRef, qualityRateRef } = refs;
-  const { saveVideo, setStreamHealth, tabCaptureStarting, cameraStarting, sourcesOpen, setSourcesOpen,
-    analysisPaused, setAnalysisPaused, isFullscreen, setIsFullscreen, inspectFrames, setInspectFrames,
+  const { setStreamHealth, tabCaptureStarting, cameraStarting, analysisPaused, setAnalysisPaused, isFullscreen, setIsFullscreen, inspectFrames, setInspectFrames,
     setInspecting, inspection, setInspection, showBoxes, setShowBoxes, vehicles, setVehicles, performanceStats,
     setPerformanceStats, url, setUrl, filename, setFilename, readyVideo, setReadyVideo, duration, setDuration,
     position, setPosition, playing, setPlaying, reviewRate, setReviewRate, detector, provider, inferenceMs,
     setInferenceMs, visibleCount, setVisibleCount, analyzedFrames, setAnalyzedFrames, detectionCount,
-    setDetectionCount, fallbackReason, setStorage, setCloudPlaybackActive, cloudPlaybackLoading,
+    setDetectionCount, fallbackReason, setCloudPlaybackActive, cloudPlaybackLoading,
     unavailableOriginal, setUnavailableOriginal, error, setError, sampleActive, capture } = state;
   qualityEnabledRef.current = qualityEnabled;
   const userId = useAuthStore(state => state.user?.id ?? null);
@@ -220,17 +217,17 @@ export default function RealtimeAnalyze({ active = true, demo = false }: { activ
   // unmount cleanup above still terminates the worker on navigation/sign-out.
 
   const cloud = useCloudBackup(refs, { ownerId });
-  const { resetCloud, setCloudStarting } = cloud;
-  const { acceptFile, chooseVideo, reopenSavedVideo, changeSaveVideo } = useLocalRetention(refs, state,
+  const { resetCloud, setCloudStarting, cloudUpload } = cloud;
+  const { acceptFile, chooseVideo, reopenSavedVideo } = useLocalRetention(refs, state,
     { ownerId, qualityEnabled, attachVideo, stopWebcam, resetCloud, setCloudStarting });
 
   const removeVideo = () => {
-    // Closing a source releases playback and capture resources. Retained
-    // originals stay available until the user disables local retention.
+    // Closing a source releases playback and capture resources. The kept
+    // copy stays until the user turns that off in Settings.
     const localFile = currentFileRef.current;
     const video = videoRef.current;
     if (localFile && ownerId) setVideoClosed(ownerId, true);
-    if (localFile && ownerId && saveVideo && video && Number.isFinite(video.currentTime)) {
+    if (localFile && ownerId && keepsVideo(ownerId) && video && Number.isFinite(video.currentTime)) {
       const position = video.currentTime;
       persistenceQueueRef.current = persistenceQueueRef.current.catch(() => {}).then(() =>
         localAnalysisStorage.savePosition(position, ownerId));
@@ -254,21 +251,24 @@ export default function RealtimeAnalyze({ active = true, demo = false }: { activ
     currentFileRef.current = null;
     resetCloud();
     activeRunRef.current = '';
-    setStorage(current => current === 'saved' && saveVideo ? current : 'idle');
     setPosition(0);
     setDuration(0);
     setError('');
-
   };
 
   useCaptureLifecycle(refs, state, { active, demo, ownerId, removeVideo, resetTracks, stopWebcam });
   useInferenceLoop(refs, state, { clearInFlight });
   useOverlayPainter(refs, state, { active, demo });
 
-  function openSources() {
-    setError('');
-    setSourcesOpen(true);
-  }
+  // A video closed earlier is offered again, not opened by itself.
+  const [reopenName, setReopenName] = useState('');
+  useEffect(() => {
+    setReopenName('');
+    if (url || !ownerId || !active || !keepsVideo(ownerId) || !videoClosed(ownerId)) return;
+    let alive = true;
+    localAnalysisStorage.loadVideo(ownerId).then(saved => { if (alive && saved) setReopenName(saved.name); }, () => {});
+    return () => { alive = false; };
+  }, [url, ownerId, active]);
 
   function closeSource() {
     removeVideo();
@@ -279,7 +279,6 @@ export default function RealtimeAnalyze({ active = true, demo = false }: { activ
 
   function useSample() {
     if (sampleActive) {
-      setSourcesOpen(false);
       seek(0);
       void videoRef.current?.play().catch(() => setError('Could not replay the sample.'));
       return;
@@ -287,7 +286,6 @@ export default function RealtimeAnalyze({ active = true, demo = false }: { activ
     // Preserve any explicitly retained user original. The bundled sample has
     // its own session and never enters the original-video storage workflow.
     removeVideo();
-    setSourcesOpen(false);
     setUnavailableOriginal(null);
     if (['video', 'local'].some(key => new URLSearchParams(location.search).has(key))) {
       navigate({ pathname: location.pathname, search: qualityEnabled ? '?quality=1' : '' }, { replace: true });
@@ -344,13 +342,6 @@ export default function RealtimeAnalyze({ active = true, demo = false }: { activ
           if (file) void acceptFile(file);
           event.target.value = '';
         }}/>
-      {sourcesOpen && <AnalysisSources onDismiss={() => {
-        if (cameraStarting || tabCaptureStarting) uploadGenerationRef.current += 1;
-        setSourcesOpen(false);
-      }} onUpload={() => { flushSync(() => setSourcesOpen(false)); chooseVideo(); }}
-        onCamera={() => void startWebcam()} onTab={() => void startTabCapture()} onSample={useSample}
-        onRestore={saveVideo ? () => { setSourcesOpen(false); void reopenSavedVideo(); } : undefined}
-        cameraStarting={cameraStarting} tabStarting={tabCaptureStarting} error={error}/>}
       {url && !demo && <div className="vg-analysis-sourcebar">
         <span className="vg-active-source" title={filename}><Film size={16} aria-hidden="true"/><strong>{filename}</strong></span>
         <div className="vg-analysis-source-actions">
@@ -362,9 +353,17 @@ export default function RealtimeAnalyze({ active = true, demo = false }: { activ
               setInspectFrames(v => !v);
             }}>
             <ScanLine size={16}/><span>Inspect</span></button>}
-          <button type="button" className="vg-secondary" onClick={openSources}>Change source</button>
-          {!capture && <button type="button" className="vg-secondary" aria-label="Close current source" onClick={closeSource}
-            title="Close current video"><X size={17}/></button>}
+          {!capture && currentFileRef.current && cloud.cloudAvailability === 'configured' && (cloudUpload?.status === 'uploaded'
+            ? <Link to="/app/archive-videos" className="vg-secondary">Saved to cloud</Link>
+            : <button type="button" className="vg-secondary" onClick={() => void cloud.saveCurrentVideoToB2()}
+              disabled={cloud.cloudStarting || Boolean(cloudUpload && cloudUpload.status !== 'failed')}>
+              <CloudUpload size={16}/> {cloudUpload && cloudUpload.status !== 'failed' ? `Uploading ${cloudUpload.progress}%` : 'Save to cloud'}
+            </button>)}
+          {!capture && <>
+            <button type="button" className="vg-secondary" onClick={chooseVideo}><Upload size={16}/> Change video</button>
+            <button type="button" className="vg-secondary" aria-label="Close video" onClick={closeSource}
+              title="Close video"><X size={17}/></button>
+          </>}
         </div>
       </div>}
 
@@ -383,8 +382,8 @@ export default function RealtimeAnalyze({ active = true, demo = false }: { activ
         <button type="button" onClick={() => void chooseVideo()}
           className="vg-primary"><Upload size={15}/> Choose original video</button>
       </div>}
-      {error && !sourcesOpen && <div role="alert" className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-        <AlertTriangle size={18} className="shrink-0" /><span>{error}</span>
+      {(error || cloud.cloudError) && <div role="alert" className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        <AlertTriangle size={18} className="shrink-0" /><span>{error || cloud.cloudError}</span>
       </div>}
 
       <div className="vg-analysis-grid">
@@ -394,8 +393,11 @@ export default function RealtimeAnalyze({ active = true, demo = false }: { activ
           rate={reviewRate} fullscreen={isFullscreen} onFullscreen={() => void toggleFullscreen()}
           onSeek={seek} onRateChange={changeReviewRate} onPauseAnalysis={toggleAnalysisPause} onStop={removeVideo} onError={setError}>
           <PlayerVideo refs={refs} state={state} demo={demo} ownerId={ownerId} resetTracks={resetTracks}
-            startDetector={startDetector} syncReviewRate={syncReviewRate} openSources={openSources}
-            onSample={useSample}/>
+            startDetector={startDetector} syncReviewRate={syncReviewRate}
+            empty={demo ? null : <UploadArea onFile={file => void acceptFile(file)} onBrowse={chooseVideo}
+              onCamera={() => void startWebcam()} onTab={() => void startTabCapture()} onSample={useSample}
+              onReopen={reopenName ? () => void reopenSavedVideo() : undefined} reopenName={reopenName}
+              cameraStarting={cameraStarting} tabStarting={tabCaptureStarting}/>}/>
         </CompositePlayer>
         {shouldShowDetectorRetry(detector, Boolean(url)) &&
           <div className="vg-analysis-recovery-actions">
@@ -409,9 +411,6 @@ export default function RealtimeAnalyze({ active = true, demo = false }: { activ
         diagnostics={qualityEnabled ? { frames: analyzedFrames, provider, fallbackReason, latency: inferenceMs,
           detections: detectionCount, tracks: visibleCount, ...performanceStats } : undefined}/>
       </div>
-
-      {!demo && <StoragePanel refs={refs} state={state} ownerId={ownerId} cloud={cloud}
-        changeSaveVideo={changeSaveVideo}/>}
     </div>
   );
 }

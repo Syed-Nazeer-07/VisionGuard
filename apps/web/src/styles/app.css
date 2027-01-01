@@ -3,8 +3,6 @@
 .vg-shell .vg-side-menu::-webkit-scrollbar { display:none; }
 .vg-shell .vg-nav-row { position:relative; display:flex; }
 .vg-shell .vg-nav-row > a { flex:1; min-width:0; }
-.vg-shell .vg-nav-stop { position:absolute; right:8px; top:50%; translate:0 -50%; width:26px; height:26px; display:grid; place-items:center; border-radius:7px; color:inherit; border:1px solid #ffffff2e; }
-.vg-shell .vg-nav-stop:hover { background:#ffffff1f; }
 .vg-shell .vg-side-tools { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
 .vg-shell .vg-side-tools .vg-side-theme { padding:0; flex:1; justify-content:flex-start; }
 .vg-shell .vg-side-tools .vg-side-toggle { width:38px; height:38px; padding:0; justify-content:center; flex:none; }
@@ -78,3 +76,9 @@
   .vg-shell .vg-side-menu .vg-side-nav-item, .vg-shell .vg-side-settings { min-height:32px; height:32px; }
   .vg-shell .vg-side-group-label { margin-bottom:0; }
 }
+.vg-shell :is(.vg-users-page,.vg-audit-page) :is(thead,thead tr,th) { background:var(--vg-surface); color:var(--vg-subtext); }
+/* The admin pages were written in blue greys; they take the workspace colours in both themes. */
+.vg-shell .vg-main-scroll :is(.text-slate-900,.text-slate-800,.text-slate-700) { color:var(--vg-text); }
+.vg-shell .vg-main-scroll :is(.text-slate-600,.text-slate-500,.text-slate-400) { color:var(--vg-subtext); }
+.vg-shell .vg-main-scroll :is(.border-slate-100,.border-slate-200) { border-color:var(--vg-border); }
+.vg-vehicle-total strong[data-empty=true] { font-size:20px; font-weight:600; color:var(--vg-subtext); }

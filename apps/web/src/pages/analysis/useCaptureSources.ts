@@ -12,8 +12,8 @@ export function useCaptureSources(refs: AnalysisRefs, state: AnalysisState, { ow
   const { activeRunRef, currentFileRef, captureStalledRef, webcamRef, captureKindRef, analysisPausedRef,
     videoRef, urlRef, uploadGenerationRef, activeRef, trackerRef } = refs;
   const { setStreamHealth, setWebcamActive, setTabCaptureActive, tabCaptureStarting, setTabCaptureStarting,
-    cameraStarting, setCameraStarting, setSourcesOpen, setAnalysisPaused, setUrl, setFilename, setReadyVideo,
-    setDuration, setPosition, setPlaying, setStorage, setCloudPlaybackActive, setError } = state;
+    cameraStarting, setCameraStarting, setAnalysisPaused, setUrl, setFilename, setReadyVideo,
+    setDuration, setPosition, setPlaying, setCloudPlaybackActive, setError } = state;
   // Both the camera and tab capture are permission-based MediaStreams.
   // Releasing the current stream must stop all captured tracks, not just
   // disconnect the preview element.
@@ -77,7 +77,6 @@ export function useCaptureSources(refs: AnalysisRefs, state: AnalysisState, { ow
         setError('Choose the tab playing your footage. VisionGuard tabs, app windows and entire screens cannot be used.');
         return;
       }
-      setSourcesOpen(false);
       videoRef.current?.pause();
       stopWebcam();
       resetTracks();
@@ -95,7 +94,6 @@ export function useCaptureSources(refs: AnalysisRefs, state: AnalysisState, { ow
       setReadyVideo(false);
       setPlaying(false);
         setStreamHealth('connecting');
-      setStorage('not-saved');
       setDuration(0);
       setPosition(0);
         if (ownerId) {
@@ -123,7 +121,7 @@ export function useCaptureSources(refs: AnalysisRefs, state: AnalysisState, { ow
           resetTracks();
           setUrl('');
           setStreamHealth('idle');
-          setError('Tab sharing ended. Choose a new source to share the video tab again.');
+          setError('Tab sharing ended.');
           if (ownerId) void activityLedger.flush(ownerId).catch(console.warn);
         };
       }
@@ -161,7 +159,6 @@ export function useCaptureSources(refs: AnalysisRefs, state: AnalysisState, { ow
         camera.getTracks().forEach(track => track.stop());
         return;
       }
-      setSourcesOpen(false);
       videoRef.current?.pause();
       stopWebcam();
       resetTracks();
@@ -178,7 +175,6 @@ export function useCaptureSources(refs: AnalysisRefs, state: AnalysisState, { ow
       setReadyVideo(false);
       setPlaying(false);
         setStreamHealth('connecting');
-      setStorage('not-saved');
       setDuration(0);
       setPosition(0);
         if (ownerId) {

@@ -9,8 +9,9 @@
   display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:8px;
   font-weight:600;min-height:36px;border:1px solid var(--vg-border);padding:6px 12px;
 }
-.vg-monitor button.vg-monitor-primary { background:var(--vg-action);color:var(--vg-action-text);border-color:var(--vg-action); }
-.vg-monitor button.vg-monitor-primary:hover { background:var(--vg-action-hover); }
+/* The page is for the pictures, so the controls stay quiet. */
+.vg-monitor button.vg-monitor-all { background:var(--vg-surface);color:var(--vg-text); }
+.vg-monitor button.vg-monitor-all:hover { background:var(--vg-surface-soft); }
 .vg-monitor-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px; }
 .vg-monitor-card { border:1px solid var(--vg-border);border-radius:12px;background:var(--vg-surface);overflow:hidden;min-width:0; }
 .vg-monitor-card-head { padding:4px 8px 4px 14px;min-height:44px;gap:5px; }
@@ -27,9 +28,9 @@
 .vg-monitor-media canvas { pointer-events:none; }
 /* Many cameras print a white name bar across the top of the picture. The tile is
    a little wider than the video and trims from the top; full screen shows all. */
-.vg-monitor-player:not(:fullscreen,.vg-monitor-expanded) :is(video,canvas) { object-fit:cover;object-position:bottom; }
+.vg-monitor-player:not(:fullscreen,.vg-monitor-expanded) video { object-fit:cover;object-position:bottom; }
 .vg-monitor-empty { position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;text-align:center;padding:20px;background:#101419;font-size:13px; }
-.vg-monitor-empty.vg-monitor-buffering { background:#10141944; }
+.vg-monitor-empty[data-waiting=true] { background:none; }
 .vg-feed-spinner { display:block;width:22px;height:22px;border:2px solid #ffffff55;border-top-color:white;border-radius:50%;animation:vg-spin 1s linear infinite; }
 @keyframes vg-spin { to { transform:rotate(360deg) } }
 @media (prefers-reduced-motion:reduce) { .vg-feed-spinner{animation:none} }
@@ -41,20 +42,7 @@
 .vg-class-line { flex:1;min-width:0;color:var(--vg-subtext);overflow-x:auto;scrollbar-width:none; }
 .vg-monitor-warning,.vg-monitor-tile-error { background:var(--vg-warning-bg);color:var(--vg-warning);font-size:13px;padding:12px;border-radius:8px;margin-bottom:12px;overflow-wrap:anywhere; }
 .vg-monitor-disclaimer { margin-top:16px;color:var(--vg-subtext);font-size:12px;line-height:1.8; }
-.vg-monitor-disclaimer summary { cursor:pointer;font-weight:600; }
 .vg-monitor-disclaimer a { color:var(--vg-link);text-decoration:underline;text-underline-offset:3px; }
-.vg-monitor-summary { margin-block:8px; }
 @media (max-width:850px) { .vg-monitor-grid {grid-template-columns:1fr} }
 @media (max-width:500px) { .vg-monitor-actions {gap:7px;font-size:11px} .vg-monitor-actions button {padding:4px 7px} }
 
-.vg-cameras-running > div { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:4px; padding:4px 10px; font-size:12px; color:inherit; }
-.vg-cameras-running button { text-decoration:underline; min-height:32px; }
-
-.vg-sample-button,.vg-monitor-sample header { display:flex; align-items:center; gap:6px; font-weight:600; }
-.vg-sample-button { min-height:30px; cursor:pointer; }
-.vg-monitor-sample { position:fixed; margin:auto; inset:0; width:min(92vw,800px); background:var(--vg-surface); color:var(--vg-text); border:1px solid var(--vg-border); border-radius:12px; }
-.vg-monitor-sample::backdrop { background:#0009; }
-.vg-monitor-sample header { padding:7px 12px; gap:10px; white-space:normal; }
-.vg-monitor-sample time { margin-left:auto; color:var(--vg-subtext); white-space:nowrap; }
-.vg-monitor-sample header button { min-width:36px; min-height:36px; display:grid; place-items:center; }
-.vg-monitor-sample canvas { width:100%; display:block; max-height:74vh; object-fit:contain; }

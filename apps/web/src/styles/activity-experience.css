@@ -54,7 +54,6 @@
 .vg-history-links { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 2px; }
 .vg-history-links a { color: var(--vg-link); font-weight: 650; font-size: 12px; }
 .vg-history-links a:hover { text-decoration: underline; }
-.vg-storage-disclosure-heading { padding: 14px 16px; cursor: pointer; font-weight: 680; }
 .vg-incident-row details summary { cursor: pointer; color: var(--vg-link); font-size: 12px; font-weight: 650; padding-block: 5px; }
 .vg-incident-dialog { max-height: calc(100dvh - 24px); overflow: auto; }
 .vg-incident-toolbar { display: flex; gap: 9px; flex-wrap: wrap; justify-content: space-between; align-items: center; }

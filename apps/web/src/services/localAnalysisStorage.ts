@@ -154,6 +154,10 @@ const flag = (name: string, ownerId: string) => 'visionguard:' + name + ':' + ow
  * user has switched that off. */
 export const keepsVideo = (ownerId: string) => localStorage.getItem(flag('save-video', ownerId)) !== 'no';
 
+export function setKeepsVideo(ownerId: string, keep: boolean) {
+  localStorage.setItem(flag('save-video', ownerId), keep ? 'yes' : 'no');
+}
+
 /** A video the user closed is kept for reopening but is not opened by itself. */
 export const videoClosed = (ownerId: string) => localStorage.getItem(flag('video-closed', ownerId)) === 'yes';
 export function setVideoClosed(ownerId: string, closed: boolean) {

@@ -195,8 +195,11 @@ def check_responsive_geometry(driver, width: int, height: int):
         assert not driver.find_elements(By.CSS_SELECTOR, '.vg-auth-showcase')
         assert driver.find_element(By.CSS_SELECTOR, '.vg-auth-form input[type=email]').is_displayed()
         assert driver.find_element(By.CSS_SELECTOR, '.vg-auth-form button[type=submit]').is_displayed()
+        # The form is centred in its own column; wide screens show a picture beside it.
         bounds = driver.find_element(By.CSS_SELECTOR, '.vg-auth-form-inner').rect
-        assert abs(bounds["x"] + bounds["width"] / 2 - width / 2) < 12, bounds
+        column = driver.find_element(By.CSS_SELECTOR, '.vg-auth-form').rect
+        assert abs(bounds["x"] + bounds["width"] / 2 - column["x"] - column["width"] / 2) < 12, (bounds, column)
+        assert driver.find_element(By.CSS_SELECTOR, '.vg-auth-picture').is_displayed() == (width >= 1000)
 
 
 def main():

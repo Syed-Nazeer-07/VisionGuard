@@ -272,10 +272,10 @@ export function Users() {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-2 border-b border-slate-200">
         <div>
           <div className="vg-admin-heading flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">User Management</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Users</h1>
           </div>
           <p className="text-sm text-slate-500 mt-1">
-            Provision staff accounts, manage role assignments, and review security access permissions.
+            Add people and choose what they can do.
           </p>
         </div>
 
@@ -301,29 +301,29 @@ export function Users() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div className="p-4 bg-white border border-slate-200 rounded-xl shadow-2xs">
           <div className="flex items-center justify-between text-slate-500 mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Total Accounts</span>
-            <UsersIcon className="w-4 h-4 text-blue-600" />
+            <span className="text-[11px] font-bold uppercase tracking-wider">Accounts</span>
+            <UsersIcon className="w-4 h-4 text-slate-500" />
           </div>
           <div className="text-2xl font-bold text-slate-900">{users.length}</div>
-          <div className="text-[10px] text-slate-500 mt-0.5">{activeCount} Active • {disabledCount} Disabled</div>
+          <div className="text-[10px] text-slate-500 mt-0.5">{activeCount} active, {disabledCount} disabled</div>
         </div>
 
         <div className="p-4 bg-white border border-slate-200 rounded-xl shadow-2xs">
           <div className="flex items-center justify-between text-slate-500 mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider">Administrators</span>
-            <ShieldCheck className="w-4 h-4 text-indigo-600" />
+            <ShieldCheck className="w-4 h-4 text-slate-500" />
           </div>
-          <div className="text-2xl font-bold text-indigo-700">{adminCount}</div>
-          <div className="text-[10px] text-slate-500 mt-0.5">Full governance and configuration access</div>
+          <div className="text-2xl font-bold text-slate-900">{adminCount}</div>
+          <div className="text-[10px] text-slate-500 mt-0.5">Can change everything</div>
         </div>
 
         <div className="p-4 bg-white border border-slate-200 rounded-xl shadow-2xs">
           <div className="flex items-center justify-between text-slate-500 mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Supervisors & Ops</span>
-            <Activity className="w-4 h-4 text-amber-600" />
+            <span className="text-[11px] font-bold uppercase tracking-wider">Supervisors and operators</span>
+            <Activity className="w-4 h-4 text-slate-500" />
           </div>
-          <div className="text-2xl font-bold text-amber-700">{supervisorCount + operatorCount}</div>
-          <div className="text-[10px] text-slate-500 mt-0.5">{supervisorCount} Supervisors • {operatorCount} Operators</div>
+          <div className="text-2xl font-bold text-slate-900">{supervisorCount + operatorCount}</div>
+          <div className="text-[10px] text-slate-500 mt-0.5">{supervisorCount} supervisors, {operatorCount} operators</div>
         </div>
 
         <div className="p-4 bg-white border border-slate-200 rounded-xl shadow-2xs">
@@ -331,8 +331,8 @@ export function Users() {
             <span className="text-[11px] font-bold uppercase tracking-wider">Viewers</span>
             <Eye className="w-4 h-4 text-slate-500" />
           </div>
-          <div className="text-2xl font-bold text-slate-700">{viewerCount}</div>
-          <div className="text-[10px] text-slate-500 mt-0.5">Read-only operational and intelligence access</div>
+          <div className="text-2xl font-bold text-slate-900">{viewerCount}</div>
+          <div className="text-[10px] text-slate-500 mt-0.5">Can look, not change</div>
         </div>
       </div>
 
@@ -523,7 +523,7 @@ export function Users() {
         <Modal labelledBy="users-drawer-title" onDismiss={() => setIsDrawerOpen(false)} className="vg-modal-drawer">
           <div className="bg-white flex flex-col h-full">
             {/* Drawer Header */}
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
               <div>
                 <h2 id="users-drawer-title" className="text-sm font-bold text-slate-900">
                   {drawerView === 'create' && 'Provision New Staff User'}

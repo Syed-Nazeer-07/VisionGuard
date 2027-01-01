@@ -102,7 +102,7 @@ function AccountReports({ ownerId }: { ownerId: string | null }) {
         </dl>}
         <button type="button" className="vg-primary vg-report-download" disabled={busy || !loaded || !filtered.length || invalidRange}
           onClick={() => void download()} aria-busy={busy}><Download size={17}/> {busy ? 'Preparing report…' : 'Download report'}</button>
-        <p className="vg-section-subtitle">Track IDs are session-specific. Speed estimates come from image motion and are uncalibrated.</p>
+        <p className="vg-section-subtitle">Vehicle numbers start again with each session. Speeds are estimates and were not measured.</p>
       </section>
     </div>
   </div>;

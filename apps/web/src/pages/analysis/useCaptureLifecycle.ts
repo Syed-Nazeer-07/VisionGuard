@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { hiddenPagePolicy, shouldResumeSharedTab, keepCaptureAcrossPages } from '../../services/captureVisibility';
 import { localAnalysisStorage } from '../../services/localAnalysisStorage';
 import { activityLedger } from '../../services/activityLedger';
@@ -20,8 +20,10 @@ export function useCaptureLifecycle(refs: AnalysisRefs, state: AnalysisState, {
   stopWebcam: () => void;
 }) {
   const { currentFileRef, lastPresentedAtRef, captureStalledRef, webcamRef, captureKindRef,
-    stopCaptureActionRef, videoRef, urlRef } = refs;
+    stopCaptureActionRef, videoRef, urlRef, activeRef } = refs;
   const { setStreamHealth, keepTabConnected, webcamActive, tabCaptureActive, url, setUrl, readyVideo, setError } = state;
+  // A video paused only because the page was left plays on when it is back.
+  const resumeRef = useRef(false);
   // The app shell remains visible while Live Analysis is hidden. Keep a
   // persistent, accessible stop-sharing button whenever tab capture is live.
   stopCaptureActionRef.current = () => {
@@ -89,6 +91,9 @@ export function useCaptureLifecycle(refs: AnalysisRefs, state: AnalysisState, {
     if (active) {
       if (captureKindRef.current === 'tab' && webcamRef.current && videoRef.current?.paused) {
         void videoRef.current.play().catch(() => {});
+      } else if (resumeRef.current && !captureKindRef.current && !document.hidden) {
+        resumeRef.current = false;
+        void videoRef.current?.play().catch(() => {});
       }
       return;
     }
@@ -99,6 +104,7 @@ export function useCaptureLifecycle(refs: AnalysisRefs, state: AnalysisState, {
       if (ownerId) void activityLedger.flush(ownerId).catch(console.warn);
       return;
     }
+    if (video && !wasCapturing && !video.paused && !video.ended) resumeRef.current = true;
     video?.pause();
     if (wasCapturing) {
       // Camera and user-approved tab capture are released on navigation.
@@ -121,6 +127,11 @@ export function useCaptureLifecycle(refs: AnalysisRefs, state: AnalysisState, {
   useEffect(() => {
     const onVisibility = () => {
       const video = videoRef.current;
+      if (!document.hidden && video && resumeRef.current && activeRef.current && !captureKindRef.current) {
+        resumeRef.current = false;
+        void video.play().catch(() => {});
+        return;
+      }
       if (!document.hidden && video && captureKindRef.current === 'tab' && webcamRef.current) {
         // Some browsers suspend the muted local preview while another tab is
         // focused. Sharing permission remains intact; resume the preview
@@ -129,7 +140,7 @@ export function useCaptureLifecycle(refs: AnalysisRefs, state: AnalysisState, {
         // delivered a fresh decoded frame. Keep overlays hidden until it does.
         if (shouldResumeSharedTab(captureKindRef.current, document.hidden, video.paused)) {
           void video.play().catch(() => {
-            setError('The browser paused the shared preview. Use Change source to reopen the tab.');
+            setError('The browser paused the shared preview. Stop sharing, then share the tab again.');
           });
         }
         return;
@@ -141,6 +152,7 @@ export function useCaptureLifecycle(refs: AnalysisRefs, state: AnalysisState, {
         // The browser often focuses YouTube after sharing. Tab captures must
         // remain active; only device cameras are stopped when the app hides.
         if (!policy.pauseMedia) return;
+        if (!webcamRef.current && !video.paused && !video.ended) resumeRef.current = true;
         video.pause();
         if (policy.releaseCapture && webcamRef.current) {
           // Unlike a shared tab, the device camera is released on hide.
@@ -157,5 +169,7 @@ export function useCaptureLifecycle(refs: AnalysisRefs, state: AnalysisState, {
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, [demo, stopWebcam, setError, videoRef, webcamRef, setStreamHealth, urlRef, captureKindRef, resetTracks, setUrl]);
+  }, [demo, stopWebcam, setError, videoRef, webcamRef, setStreamHealth, urlRef, captureKindRef, resetTracks, setUrl, activeRef]);
+  // Another video must not start because the previous one was playing.
+  useEffect(() => { resumeRef.current = false; }, [url]);
 }

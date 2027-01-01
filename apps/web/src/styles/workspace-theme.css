@@ -422,7 +422,6 @@
   box-shadow: inset 3px 0 0 #e37f58;
 }
 .vg-shell .vg-settings-tab > svg { color: #7a706a; }
-.vg-shell .vg-settings-save { background: #fff; }
 .vg-shell .vg-report-empty {
   border-color: #eae4dc;
   background: #faf7f2;
@@ -449,47 +448,6 @@
 .vg-shell .vg-analysis-stage-head > span:first-child,
 .vg-shell .vg-analysis-source-title { color: #f9f7f4; }
 .vg-shell .vg-analysis-source-meta { color: #c4c0bd; }
-
-/* Live telemetry reads as one bright, structured data surface—not a dark island. */
-
-/* Secondary storage information shares the same typography and borders. */
-.vg-shell .vg-storage-disclosure {
-  border-color: var(--vg-line);
-  background: #fff;
-  box-shadow: 0 2px 6px rgba(32, 26, 22, .025);
-}
-.vg-shell .vg-storage-summary:hover { background: #fdfaf7; }
-.vg-shell .vg-storage-summary-copy strong { color: #2a2d30; }
-.vg-shell .vg-storage-summary-copy > span { color: #707176; }
-.vg-shell .vg-storage-summary-icon,
-.vg-shell .vg-storage-tile-icon {
-  background: #fff0e9;
-  border-color: #f5dfd3;
-  color: #b95338;
-}
-.vg-shell .vg-storage-mini-status {
-  background: #f4f2ed;
-  color: #56585e;
-}
-.vg-shell .vg-storage-manage { color: #b44c32; }
-.vg-shell .vg-storage-content { background: #fcfbf8; border-color: #eae8e3; }
-.vg-shell .vg-storage-grid .vg-storage-tile { border-color: #e9e5de; }
-.vg-shell .vg-storage-switch:checked {
-  border-color: #cd5d3e;
-  background: #cd5d3e;
-}
-.vg-shell .vg-storage-notice {
-  background: #f5f3ee;
-  color: #5c6165;
-}
-.vg-shell .vg-storage-notice svg,
-.vg-shell .vg-storage-notice strong { color: #9f523a; }
-.vg-shell .vg-storage-upload {
-  border-color: #27282c;
-  background: #27282c;
-  color: white;
-}
-.vg-shell .vg-storage-upload:hover { background: #3a3b3f; }
 
 
 /* Legacy administrative screens share the same visual language without

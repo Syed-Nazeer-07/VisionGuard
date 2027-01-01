@@ -5,14 +5,12 @@ import type { DetectorState, StreamHealth, Observation } from './shared';
 
 /** Everything the page shows. Refs for the same session live in useAnalysisRefs. */
 export function useAnalysisState() {
-  const [saveVideo, setSaveVideo] = useState(false);
   const [streamHealth, setStreamHealth] = useState<StreamHealth>('idle');
   const [keepTabConnected, setKeepTabConnected] = useState(false);
   const [webcamActive, setWebcamActive] = useState(false);
   const [tabCaptureActive, setTabCaptureActive] = useState(false);
   const [tabCaptureStarting, setTabCaptureStarting] = useState(false);
   const [cameraStarting, setCameraStarting] = useState(false);
-  const [sourcesOpen, setSourcesOpen] = useState(false);
   const [analysisPaused, setAnalysisPaused] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [inspectFrames, setInspectFrames] = useState(false);
@@ -42,7 +40,6 @@ export function useAnalysisState() {
   const [analyzedFrames, setAnalyzedFrames] = useState(0);
   const [detectionCount, setDetectionCount] = useState<number | null>(null);
   const [fallbackReason, setFallbackReason] = useState('');
-  const [storage, setStorage] = useState<'idle' | 'saving' | 'saved' | 'error' | 'not-saved'>('idle');
   const [cloudPlaybackActive, setCloudPlaybackActive] = useState(false);
   const [cloudPlaybackLoading, setCloudPlaybackLoading] = useState(false);
   const [unavailableOriginal, setUnavailableOriginal] = useState<string | null>(null);
@@ -51,16 +48,16 @@ export function useAnalysisState() {
   const capture: 'tab' | 'camera' | null = tabCaptureActive ? 'tab' : webcamActive ? 'camera' : null;
 
   return {
-    saveVideo, setSaveVideo, streamHealth, setStreamHealth, keepTabConnected, setKeepTabConnected, webcamActive,
+    streamHealth, setStreamHealth, keepTabConnected, setKeepTabConnected, webcamActive,
     setWebcamActive, tabCaptureActive, setTabCaptureActive, tabCaptureStarting, setTabCaptureStarting,
-    cameraStarting, setCameraStarting, sourcesOpen, setSourcesOpen, analysisPaused, setAnalysisPaused,
+    cameraStarting, setCameraStarting, analysisPaused, setAnalysisPaused,
     isFullscreen, setIsFullscreen, inspectFrames, setInspectFrames, inspecting, setInspecting, inspection,
     setInspection, showBoxes, setShowBoxes, showLabels, setShowLabels, vehicles, setVehicles, performanceStats,
     setPerformanceStats, url, setUrl, filename, setFilename, readyVideo, setReadyVideo, duration, setDuration,
     position, setPosition, playing, setPlaying, reviewRate, setReviewRate, detector, setDetector, modelProgress,
     setModelProgress, modelCacheHit, setModelCacheHit, usingCpuFallback, setUsingCpuFallback, provider,
     setProvider, inferenceMs, setInferenceMs, visibleCount, setVisibleCount, analyzedFrames, setAnalyzedFrames,
-    detectionCount, setDetectionCount, fallbackReason, setFallbackReason, storage, setStorage,
+    detectionCount, setDetectionCount, fallbackReason, setFallbackReason,
     cloudPlaybackActive, setCloudPlaybackActive, cloudPlaybackLoading, setCloudPlaybackLoading,
     unavailableOriginal, setUnavailableOriginal, error, setError, sampleActive, capture,
   };

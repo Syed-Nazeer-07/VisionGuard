@@ -151,7 +151,7 @@ export function AuditLogs() {
     if (act.includes('login') || act.includes('auth') || act.includes('session')) return { label: 'Auth', color: 'text-emerald-500', icon: ShieldCheck }
     if (act.includes('role') || act.includes('user') || act.includes('security') || act.includes('disabled')) return { label: 'Security', color: 'text-rose-500', icon: Key }
     if (act.includes('setting') || act.includes('config')) return { label: 'System', color: 'text-slate-500', icon: Settings2 }
-    return { label: 'Operational', color: 'text-blue-500', icon: Activity }
+    return { label: 'Operational', color: 'text-slate-500', icon: Activity }
   }
 
   return (
@@ -164,7 +164,7 @@ export function AuditLogs() {
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">Audit log</h1>
           </div>
           <p className="text-sm text-slate-500 mt-1">
-            Historical transaction log of all administrative operations, security changes, and case resolutions.
+            Who changed what, and when.
           </p>
         </div>
 
@@ -183,7 +183,7 @@ export function AuditLogs() {
       <div className="bg-white border border-slate-200 rounded-xl shadow-2xs flex flex-col overflow-hidden">
         
         {/* Toolbar */}
-        <div className="p-3.5 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/50">
+        <div className="p-3.5 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white">
           <div className="relative flex-1 max-w-md">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input 

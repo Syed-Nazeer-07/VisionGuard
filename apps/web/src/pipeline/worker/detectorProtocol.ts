@@ -1,5 +1,4 @@
 import type { BoundingBox } from '../types';
-import type { LiveTrack } from '../tracker/liveProjection';
 
 export type DetectorProvider = 'auto' | 'wasm';
 export type DetectorStartup = {
@@ -21,7 +20,7 @@ export type DetectorFrame = {
   sourceWidth: number;
   sourceHeight: number;
   requestId: number;
-  /** Optional isolated monitor slot, 0–3. Omitted for existing Live analysis. */
+  /** Which road camera this is, 0–3. Live analysis leaves it out. */
   streamId?: number;
   preview?: boolean;
   tiled?: boolean;
@@ -41,7 +40,7 @@ export type DetectorEvent =
   | { type: 'cache-hit'; modelBytes: number }
   | { type: 'ready'; provider: string; fallbackReason?: string; startup: DetectorStartup }
   | {
-      type: 'result'; requestId: number; generation: number; mediaTime: number; tracks: LiveTrack[];
+      type: 'result'; requestId: number; generation: number; mediaTime: number;
       detectionCount: number; inferenceMs: number; provider: string; detections?: BoundingBox[];
       /** Includes weak boxes that may only sustain an existing vehicle. */
       candidates?: BoundingBox[];

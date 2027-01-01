@@ -27,13 +27,26 @@ describe('feed tracker', () => {
     expect(boxes[0].x).toBeCloseTo(290, -1);
   });
 
-  it('stops drawing a guessed box soon after the last sighting, and keeps the identity', () => {
+  it('carries a moving vehicle on along its path for under a second, and keeps the identity', () => {
     const tracker = new FeedTracker();
     run(tracker, 8, i => 100 + i * 20);
-    expect(tracker.boxesAt(1.7)).toHaveLength(1);
-    expect(tracker.boxesAt(2.0)).toHaveLength(0);
-    tracker.update([car(300)], 2.0, 1280, 720);
-    expect(tracker.boxesAt(2.0).map(box => box.id)).toEqual([1]);
+    const [carried] = tracker.boxesAt(2.0);
+    expect(carried.x).toBeCloseTo(300, -1);
+    expect(tracker.boxesAt(2.4)).toHaveLength(0);
+    tracker.update([car(340)], 2.4, 1280, 720);
+    expect(tracker.boxesAt(2.4).map(box => box.id)).toEqual([1]);
+  });
+
+  it('moves the box on screen without a jump when a sighting corrects it', () => {
+    const tracker = new FeedTracker();
+    const drawn: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      tracker.update([car(100 + i * 20 + (i % 2 ? 4 : -4))], i * .2, 1280, 720);
+      // The picture on screen runs behind the newest sighting.
+      for (let n = 0; n < 6; n++) drawn.push(tracker.draw(i * .2 - .3 + n * .2 / 6)[0]?.x ?? NaN);
+    }
+    const steps = drawn.slice(60).map((x, i, all) => x - all[i - 1]).slice(1);
+    for (const step of steps) { expect(step).toBeGreaterThan(1.5); expect(step).toBeLessThan(5.5); }
   });
 
   it('never shows a single weak flash, and lets weak boxes only sustain a vehicle', () => {
@@ -211,7 +224,7 @@ describe('car, truck and bus labels', () => {
   it('trusts a close view over several distant ones', () => {
     const nearer = look(7, 70, { car: 0, bus: .08, truck: .53 });
     expect(label(distantBus(40), distantBus(48), distantBus(58), nearer, look(7, 88, { car: 0, bus: .01, truck: .83 }),
-      closeTruck)).toBe('truck');
+      closeTruck, closeTruck)).toBe('truck');
   });
   it('keeps a car a car through an unsure truck or bus reading', () => {
     const car = look(2, 90, { car: .8, bus: 0, truck: .1 });
@@ -222,5 +235,13 @@ describe('car, truck and bus labels', () => {
   it('still names a bus and a lorry', () => {
     expect(label(look(5, 90, { car: .05, bus: .8, truck: .2 }), look(5, 90, { car: .05, bus: .8, truck: .2 }))).toBe('bus');
     expect(label(closeTruck, closeTruck)).toBe('truck');
+  });
+  it('calls a large vehicle a truck unless it has clearly looked like a bus', () => {
+    const either = look(5, 90, { car: .05, bus: .45, truck: .25 });
+    expect(label({ ...either, prob: .7 }, { ...either, prob: .7 })).toBe('truck');
+  });
+  it('never boxes a road sign that faintly reads as a bus and stays put', () => {
+    const sign = look(5, 60, { car: .02, bus: .44, truck: .1 });
+    expect(label(...Array.from({ length: 12 }, () => sign))).toBeUndefined();
   });
 });

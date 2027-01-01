@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { paintLiveOverlay } from './liveOverlay';
-import type { PersistentTrack } from '../tracker/stableVehicles';
+import { paintLiveOverlay, pictureBounds } from './liveOverlay';
+import type { LiveTrack } from '../tracker/liveProjection';
 
-const track: PersistentTrack = {
+const track: LiveTrack = {
   id: 4, className: 'car', confidence: .9, x: 200, y: 400, w: 100, h: 200,
-  vx: 0, vy: 0, motionPxPerSec: null, lastDetectedAt: 1, speedKmh: null, speedIsEstimate: true
+  vx: 0, vy: 0, motionPxPerSec: null, lastDetectedAt: 1, speedKmh: null
 };
 function canvas() {
   return {
@@ -36,12 +36,17 @@ describe('live overlay renderer', () => {
   });
 });
 
-it('preserves km/h when a distant vehicle uses a compact or previously anchored shortest label',()=>{
-  const context=canvas();
-  const distant={...track,w:20,h:24,speedKmh:42};
-  const anchors=new Map([[distant.id,{slot:0,variant:2,lastSeenMs:990}]]);
-  paintLiveOverlay(context as unknown as CanvasRenderingContext2D,[distant],frame,viewport,anchors,1000,{boxes:true,labels:true});
-  expect(context.fillText).toHaveBeenCalledWith('≈42 km/h',expect.any(Number),expect.any(Number));
+it('keeps the whole label, speed included, on a distant vehicle', () => {
+  const context = canvas();
+  const distant = { ...track, w: 30, h: 24, speedKmh: 42 };
+  const anchors = new Map([[distant.id, { inside: false, lastSeenMs: 990 }]]);
+  paintLiveOverlay(context as unknown as CanvasRenderingContext2D, [distant], frame, viewport, anchors, 1000, { boxes: true, labels: true });
+  expect(context.fillText).toHaveBeenCalledWith('Car 4 · ≈42 km/h', expect.any(Number), expect.any(Number));
+});
+
+it('fills a tile from the bottom up, so the road nearest the camera is never cut off', () => {
+  expect(pictureBounds({ width: 400, height: 300 }, { width: 400, height: 200, dpr: 1, fit: 'cover' }))
+    .toEqual({ scale: 1, x: 0, y: -100, w: 400, h: 300 });
 });
 
 it('reveals only the pointed vehicle when labels are off, accounting for letterboxing', () => {
@@ -50,5 +55,12 @@ it('reveals only the pointed vehicle when labels are off, accounting for letterb
   paintLiveOverlay(context as unknown as CanvasRenderingContext2D, tracks, frame, viewport, new Map(), 0,
     {boxes:true,labels:false,pointer:{x:400,y:220}});
   expect(context.fillText).toHaveBeenCalledTimes(1);
-  expect(context.fillText).toHaveBeenCalledWith('#4 CAR · 90%', expect.any(Number), expect.any(Number));
+  expect(context.fillText).toHaveBeenCalledWith('Car 4 · 90%', expect.any(Number), expect.any(Number));
+});
+
+it('leaves out a vehicle in the part of the picture that a tile trims off', () => {
+  const near = { ...track, id: 1, x: 200, y: 250, w: 60, h: 40 }, trimmed = { ...near, id: 2, y: 60 };
+  const seen = paintLiveOverlay(canvas() as unknown as CanvasRenderingContext2D, [near, trimmed], { width: 400, height: 300 },
+    { width: 400, height: 200, dpr: 1, fit: 'cover' }, new Map(), 0, { boxes: true, labels: true });
+  expect(seen.map(vehicle => vehicle.id)).toEqual([1]);
 });

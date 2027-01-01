@@ -5,10 +5,12 @@ import { Link } from 'react-router-dom';
 import { CheckCircle2, KeyRound, LockKeyhole, Save, ShieldCheck, UserRound, SlidersHorizontal, HardDrive } from 'lucide-react';
 import { useAuthStore } from '../store/auth';
 import { supabase, supabaseConfig } from '../lib/supabase';
+import { keepsVideo, localAnalysisStorage, setKeepsVideo } from '../services/localAnalysisStorage';
 
 type Section = 'profile' | 'appearance' | 'workspace' | 'security' | 'storage' | 'about';
 const START_PAGES = [
   { value: '/app', label: 'Overview' },
+  { value: '/app/monitor', label: 'Live monitoring' },
   { value: '/app/analyze', label: 'Live analysis' },
   { value: '/app/videos', label: 'History' },
   { value: '/app/analytics', label: 'Analytics' },
@@ -26,6 +28,8 @@ export default function Settings() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [saving, setSaving] = useState(false);
+  const [keepVideo, setKeepVideo] = useState(() => !!user && keepsVideo(user.id));
+  const [savedVideo, setSavedVideo] = useState('');
   const [feedback, setFeedback] = useState<{ text: string; ok: boolean } | null>(null);
 
   useEffect(() => {
@@ -35,6 +39,26 @@ export default function Settings() {
     const destination = settings?.default_landing_page || '/app';
     setStartPage(START_PAGES.some(item => item.value === destination) ? destination : '/app');
   }, [user?.id, user?.user_metadata?.full_name, profile, settings]);
+
+  useEffect(() => {
+    if (section !== 'storage' || !user?.id) return;
+    let alive = true;
+    setKeepVideo(keepsVideo(user.id));
+    localAnalysisStorage.loadVideo(user.id).then(saved => { if (alive) setSavedVideo(saved?.name ?? ''); }, () => {});
+    return () => { alive = false; };
+  }, [section, user?.id]);
+
+  const deleteSavedVideo = async () => {
+    if (!user) return;
+    try {
+      await localAnalysisStorage.clearVideo(user.id);
+      await localAnalysisStorage.clearPosition(user.id);
+      setSavedVideo('');
+      setFeedback({ok:true,text:'The video was removed from this device.'});
+    } catch (cause) {
+      setFeedback({ok:false,text:'Could not remove the video: ' + String(cause)});
+    }
+  };
 
   const save = async () => {
     if (!user || saving || section === 'storage' || section === 'about') return;
@@ -87,8 +111,8 @@ export default function Settings() {
     {id:'appearance' as const,label:'Appearance',description:'Light, dark or system',icon:SlidersHorizontal},
     {id:'workspace' as const,label:'Workspace',description:'Default starting page',icon:SlidersHorizontal},
     {id:'security' as const,label:'Security',description:'Password and account access',icon:ShieldCheck},
-    {id:'storage' as const,label:'Storage',description:'Originals and backup controls',icon:HardDrive},
-    {id:'about' as const,label:'About',description:'Processing and support',icon:LockKeyhole}
+    {id:'storage' as const,label:'Storage',description:'Videos kept on this device',icon:HardDrive},
+    {id:'about' as const,label:'About',description:'How it works and support',icon:LockKeyhole}
   ];
 
   return <div className="vg-page">
@@ -156,23 +180,24 @@ export default function Settings() {
             </div>
           </>}
           {section==='storage' && <>
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-                <HardDrive size={17}/> Video and analysis storage
-              </div>
-              <p className="mt-2 text-xs leading-6 text-slate-600">
-                Analysis sessions and review flags are saved locally and synchronized to your account when cloud metadata is available.
-                Original video files are retained on this device only when you choose that option in Live Analysis.
-                Backblaze B2 upload is a separate, explicit action.
-              </p>
-              <Link to="/app/analyze" className="mt-3 inline-flex vg-text-link">
-                Open video storage controls
-              </Link>
-            </div>
+            <label className="flex items-start gap-3 text-sm">
+              <input type="checkbox" className="mt-1" checked={keepVideo} disabled={!user} onChange={event => {
+                if (!user) return;
+                setKeepsVideo(user.id, event.target.checked);
+                setKeepVideo(event.target.checked);
+              }}/>
+              <span><span className="block font-semibold">Keep uploaded videos on this device</span>
+                <span className="vg-section-subtitle">The last video you opened in Live analysis is still there when you come back or restart the app. It is not uploaded.</span></span>
+            </label>
+            {savedVideo && <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+              <span className="min-w-0 break-all">{savedVideo}</span>
+              <button type="button" className="vg-secondary" onClick={() => void deleteSavedVideo()}>Remove from this device</button>
+            </div>}
+            <p className="vg-section-subtitle">Session history and review flags are saved to your account.</p>
           </>}
           {section==='about' && <div className="space-y-5 text-sm text-slate-600">
             <h3 className="font-semibold text-slate-900">About VisionGuard</h3>
-            <p>Vehicles are detected in your browser. Speeds are uncalibrated estimates and are not proof of an offence.</p>
+            <p>Vehicles are detected in your browser. Speed is shown only for the sample clip, where it is estimated from the lane markings. It is not proof of an offence.</p>
             <p>Camera and tab access is asked for only when you choose that source.</p>
             <a className="vg-secondary" href="https://github.com/Syed-Nazeer-07/VisionGuard" target="_blank" rel="noopener noreferrer">Project documentation and support</a>
           </div>}

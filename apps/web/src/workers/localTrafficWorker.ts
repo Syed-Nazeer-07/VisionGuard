@@ -4,7 +4,6 @@ import {
   YOLO_INPUT_SHAPE, YOLO_INPUT_SIZE, YOLO_OUTPUT_SHAPE
 } from '../pipeline/detector/liveVehicles';
 import { sweepCrop, fuseTrafficDetail, reviewCrops, type DetailCrop } from '../pipeline/detector/trafficDetail';
-import { TrafficTrackingChannels } from './trafficTrackingChannels';
 import { disposeInferenceResources } from '../services/inferenceResources';
 import type { DetectorEvent, DetectorFrame, DetectorRequest } from '../pipeline/worker/detectorProtocol';
 import { openTrafficSession } from './trafficInferenceSession';
@@ -13,7 +12,8 @@ const detailTurns = new Map<number | undefined, number>();
 let runtime: Awaited<ReturnType<typeof openTrafficSession>> | null = null;
 let initializing = false;
 let working = false;
-const tracking = new TrafficTrackingChannels();
+/** Raised by a reset: a result that was still being worked on is then dropped. */
+const resets = new Map<number | undefined, number>();
 
 const SIZE = YOLO_INPUT_SIZE;
 let canvas: OffscreenCanvas | null = null;
@@ -95,7 +95,8 @@ async function handleFrame(message: DetectorFrame) {
     return;
   }
   working = true;
-  const channel = tracking.get(message.streamId);
+  const epoch = resets.get(message.streamId);
+  const isCurrent = () => resets.get(message.streamId) === epoch;
   const { session, provider } = runtime;
   const start = performance.now();
   let outputTensors: Awaited<ReturnType<InferenceSession['run']>> | null = null;
@@ -108,7 +109,7 @@ async function handleFrame(message: DetectorFrame) {
     let modelRunMs = performance.now() - modelStarted;
     const postprocessStarted = performance.now();
     const output = outputTensors;
-    if (!tracking.isCurrent(message.streamId, channel)) {
+    if (!isCurrent()) {
       send({
         type: 'skipped', requestId: message.requestId, generation: message.generation
       });
@@ -131,7 +132,7 @@ async function handleFrame(message: DetectorFrame) {
     }
     const crops = message.preview && message.tiled ? reviewCrops(message.sourceWidth, message.sourceHeight) : crop ? [crop] : [];
     for (const crop of crops) {
-      if (!tracking.isCurrent(message.streamId, channel)) break;
+      if (!isCurrent()) break;
       const first=candidates;
       disposeInferenceResources(null,outputTensors);
       outputTensors=null;
@@ -151,26 +152,22 @@ async function handleFrame(message: DetectorFrame) {
         candidates=first;
       }
     }
-    if(!tracking.isCurrent(message.streamId,channel)){
+    if (!isCurrent()) {
       send({type:'skipped',requestId:message.requestId,generation:message.generation});
       return;
     }
     const boxes = candidates.filter(isPrimaryVehicle);
-    // Let motorcycle/bicycle detections bypass the car tracker's .45/.60
-    // confidence gates. A separate, conservative two-wheeler tracker runs
-    // only on class 1 and class 3, leaving all other vehicle paths unchanged.
     if (message.preview) {
       send({
         type: 'result', requestId: message.requestId, generation: message.generation, mediaTime: message.mediaTime,
-        tracks: [], detections: boxes, detectionCount: boxes.length, provider, preprocessMs, modelRunMs,
+        detections: boxes, detectionCount: boxes.length, provider, preprocessMs, modelRunMs,
         postprocessMs: performance.now() - postprocessStarted, inferenceMs: performance.now() - start
       });
       return;
     }
-    const tracks = channel.update(candidates, message.mediaTime);
     send({
       type: 'result', requestId: message.requestId, generation: message.generation,
-      mediaTime: message.mediaTime, tracks,
+      mediaTime: message.mediaTime,
       detectionCount: boxes.length, candidates,
       ...(message.diagnostics ? { detections: boxes } : {}),
       provider, preprocessMs, modelRunMs, postprocessMs: Math.max(0, performance.now() - postprocessStarted - Math.max(0, modelRunMs - (postprocessStarted - modelStarted))),
@@ -196,7 +193,7 @@ async function handleFrame(message: DetectorFrame) {
 self.onmessage = (event: MessageEvent<DetectorRequest>) => {
   const message = event.data;
   if (message.type === 'reset') {
-    tracking.reset(message.streamId);
+    resets.set(message.streamId, (resets.get(message.streamId) ?? 0) + 1);
   } else if (message.type === 'init') {
     void initialize(message);
   } else {

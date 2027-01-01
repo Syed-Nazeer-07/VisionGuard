@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { seenAt } from '../../pipeline/tracker/feedTracker';
+import { pace } from '../../monitoring/delayedView';
 import { displayedVideoMediaTime, matchesFrameRequest, shouldStopAfterInferenceErrors } from '../../pipeline/worker/frameSync';
 import type { DetectorEvent as WorkerEvent } from '../../pipeline/worker/detectorProtocol';
 import { activityLedger } from '../../services/activityLedger';
@@ -179,7 +180,9 @@ export function useDetector(refs: AnalysisRefs, state: AnalysisState, { demo, cl
           Math.max(0, message.mediaTime - lastResultMediaRef.current);
         lastResultMediaRef.current = message.mediaTime;
         // Hold the picture just long enough for detection to reach it.
-        viewRef.current.aim(age + Math.min(interval, 2) * 2 + .1);
+        const { delay, ahead } = pace(age, Math.min(interval, 2));
+        viewRef.current.aim(delay);
+        tracker.ahead = ahead;
         const seen = asVehicles(seenAt(tracker.boxesAt(message.mediaTime), message.mediaTime), message.mediaTime);
         const account = (demo ? undefined : useAuthStore.getState().user?.id);
         if (account && activeRunRef.current) {

@@ -19,7 +19,7 @@ export function LiveTelemetry({ vehicles, sampled, diagnostics }: {
     <aside className="vg-live-telemetry vg-panel" id="vg-analysis-telemetry" aria-labelledby="vg-telemetry-title">
       <div className="vg-vehicle-total">
         <h2 id="vg-telemetry-title">On screen</h2>
-        <strong>{sampled ? vehicles.length : '—'}</strong>
+        <strong data-empty={!sampled}>{sampled ? vehicles.length : '—'}</strong>
       </div>
       <dl className="vg-type-counts" aria-label="Vehicles by type">
         {types.map(name => <div key={name}><dt>{name}</dt><dd>{sampled ? counts[name] ?? 0 : '—'}</dd></div>)}

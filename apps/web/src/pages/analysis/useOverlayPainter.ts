@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import type { LiveTrack } from '../../pipeline/tracker/liveProjection';
 import { localAnalysisStorage } from '../../services/localAnalysisStorage';
 import { paintLiveOverlay } from '../../pipeline/rendering/liveOverlay';
 import { displayedVideoMediaTime } from '../../pipeline/worker/frameSync';
@@ -6,7 +7,6 @@ import { analysisPaintIntervalMs, shouldPaintAnalysisFrame } from '../../service
 import { appendQualityFrame } from '../../services/qualityTrace';
 import { shouldPaintLiveOverlay } from '../../services/streamRecovery';
 import { useAuthStore } from '../../store/auth';
-import type { PersistentTrack } from '../../pipeline/tracker/stableVehicles';
 import { asVehicles } from './shared';
 import type { Observation } from './shared';
 import type { AnalysisRefs } from './useAnalysisRefs';
@@ -61,7 +61,7 @@ export function useOverlayPainter(refs: AnalysisRefs, state: AnalysisState, { ac
           canvas.height = imageHeight;
         }
         const context = canvas.getContext('2d');
-        let visibleTracks: PersistentTrack[] = [];
+        let visibleTracks: LiveTrack[] = [];
         let drawnTime: number | null = null;
         let overlayAgeMs: number | null = null;
         if (context) {
@@ -78,7 +78,9 @@ export function useOverlayPainter(refs: AnalysisRefs, state: AnalysisState, { ac
             const displayedTime = displayedVideoMediaTime(
               video.currentTime, presentedMediaTimeRef.current, video.paused, video.seeking
             );
-            const held = !staticFrame && !video.paused && showBoxes ? viewRef.current.frame(displayedTime) : undefined;
+            // Pausing keeps the held picture, so neither it nor its boxes jump.
+            const held = !showBoxes || observation ? undefined
+              : video.paused ? viewRef.current.current() : viewRef.current.frame(displayedTime);
             if (held) {
               const fit = Math.min(canvas.width / frameWidth, canvas.height / frameHeight);
               context.fillStyle = '#000';
@@ -88,7 +90,7 @@ export function useOverlayPainter(refs: AnalysisRefs, state: AnalysisState, { ac
             }
             drawnTime = held?.time ?? displayedTime;
             const tracks = observation ? asVehicles(observation.tracks, observation.time) :
-              asVehicles(trackerRef.current.boxesAt(drawnTime), drawnTime);
+              asVehicles(trackerRef.current.draw(drawnTime), drawnTime);
             visibleTracks = paintLiveOverlay(context, tracks,
               { width: frameWidth, height: frameHeight }, { width, height, dpr },
               labelAnchorsRef.current, time, { boxes: showBoxes, labels: showLabels, inspection: reviewing, pointer: pointerRef.current });

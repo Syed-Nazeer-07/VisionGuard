@@ -207,7 +207,7 @@ The hosted application runs on Cloudflare Workers, built with `npm run build:pag
 ## Security and privacy
 
 - Detection runs on your device.
-- A copy of the last video file you chose stays in your browser so it survives a refresh. You can switch this off under **Storage & privacy**.
+- A copy of the last video file you chose stays in your browser so it survives a refresh. You can switch this off in **Settings → Storage**.
 - Video is uploaded only if you choose to save it to cloud storage.
 - Database row-level security limits records to their owner, with wider access for staff roles.
 - Storage buckets are private.

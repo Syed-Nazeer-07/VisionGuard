@@ -79,10 +79,10 @@ describe('operations workspace interactions', () => {
       act(() => options[2].click());
       expect(view.host.querySelector('#settings-start')).not.toBeNull();
       act(() => options[4].click());
-      expect(view.host.textContent).toContain('Backblaze B2 upload is a separate');
+      expect(view.host.textContent).toContain('Keep uploaded videos on this device');
       expect(view.host.querySelector('.vg-settings-save')).toBeNull();
       act(() => options[5].click());
-      expect(view.host.textContent).toContain('uncalibrated estimates');
+      expect(view.host.textContent).toContain('estimated from the lane markings');
       expect(view.host.querySelector('.vg-settings-save')).toBeNull();
     } finally { view.dispose(); }
   });

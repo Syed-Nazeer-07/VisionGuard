@@ -20,10 +20,11 @@ describe('VisionGuard public landing experience', () => {
     expect(html).toContain('id="workflow"');
   });
 
-  it('shows a labelled highway illustration and the analysis features', () => {
+  it('shows the real sample clip with recorded detections, and the analysis features', () => {
     const html = renderLanding();
-    expect(html).toContain('vgn-highway');
-    expect(html).toContain('Illustration. Pick a type to isolate it.');
+    expect(html).toContain('src="/imagery/motorway-sample.mp4"');
+    expect(html).toContain('Recorded in VisionGuard.');
+    expect(html).toContain('Kathinka Engels, CC BY 4.0');
     expect(html).not.toContain('/traffic_flow_analysis.jpg');
     expect(html).not.toContain('vgn-stage-image');
     expect(html).toContain('Vehicle detection');
@@ -33,10 +34,10 @@ describe('VisionGuard public landing experience', () => {
     expect(html).not.toContain('vgn-stage-tab');
   });
 
-  it('never displays a fake live dashboard, sample video player, or fabricated metrics', () => {
+  it('never displays a fake live dashboard or fabricated metrics', () => {
     const html = renderLanding();
-    expect(html).toContain('Illustration of a foggy night highway');
-    expect(html).not.toContain('<video');
+    expect(html.match(/<video/g)).toHaveLength(1);
+    expect(html).toContain('Camera pictures: Iowa DOT, CC BY 4.0.');
     expect(html).not.toContain('car-detection.mp4');
     expect(html).not.toContain('platform_preview.png');
     expect(html).not.toContain('fps');

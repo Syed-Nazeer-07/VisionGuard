@@ -1,16 +1,28 @@
 import type { BoundingBox } from '../types';
 import { isPrimaryVehicle } from '../detector/liveVehicles';
 import type { LiveTrack } from './liveProjection';
-import { roadKmh, type Road } from './roadPlane';
+import { pathKmh, type Road } from './roadPlane';
 
 /**
  * One tracker per video feed. It alone owns every vehicle's identity, box,
- * type and speed. Detections arrive at their own media time; boxesAt() answers
- * for any display time by interpolating between sightings, or by carrying the
- * last motion forward for a fraction of a second.
+ * type and speed. Detections arrive at their own media time and are stored as
+ * they were measured; boxesAt() fits a smooth path through the sightings around
+ * the asked time. A box therefore glides, and keeps its size, however much
+ * single detections wobble.
  */
 
-type Key = { t: number; x: number; y: number; w: number; h: number };
+type Key = {
+  t: number; x: number; y: number; w: number; h: number;
+  /** How far to trust this sighting, 0–1: low where it disagrees with its neighbours. */
+  q: number;
+  /** Sides cut off by the edge of the picture. */
+  cut: { left: boolean; right: boolean; top: boolean; bottom: boolean } | null;
+};
+type Rect = { x: number; y: number; w: number; h: number };
+/** A box and how it changes per second: pixels for place, a ratio (log) for size. */
+type Fit = Rect & { vx: number; vy: number; vw: number; vh: number };
+// A correction to the box on screen is spread over about this long.
+const SETTLE_SEC = .14;
 
 type Track = {
   id: number;
@@ -28,25 +40,37 @@ type Track = {
   /** A lorry or a bus. */
   heavy: boolean;
   confidence: number;
+  /** Its clearest sighting, and the clearest one as a bus. */
+  best: number;
+  bestBus: number;
   votes: Record<string, number>;
+  /** Height compared with a car at the same place in the picture, and its weight. */
+  tall: number;
+  tallWeight: number;
+  name: string;
+  renameAt: number;
+  /** The latest estimate, and the steadier reading that is shown. */
+  estimate: number | null;
   speed: number | null;
   moving: boolean | null;
   speedAt: number;
+  /** The box last drawn, and when. */
+  shown: (Rect & { t: number }) | null;
 };
 
 const HISTORY_SEC = 4;
-// How long a box is drawn past its last sighting. A guess that runs longer has
-// usually slid off its vehicle, above all at night. The track itself is kept, so
-// the vehicle has the same identity when it is seen again.
-const HOLD_SEC = .4;
 // Dark or distant vehicles often score just under the normal threshold. One may
 // start a hidden track, which is shown only if it is seen three times and moves.
 const WEAK_START = .28;
 // A sighting waits this long for a second one; detail passes alternate sides.
 const PENDING_SEC = 1.5;
+// Signs and sheds score faintly as a lorry or bus, and never move.
+const CLEAR_HEAVY = .55;
+// A large vehicle is called a truck unless it has clearly looked like a bus.
+const CLEAR_BUS = .5;
 const family = (classId: number) => classId === 1 || classId === 3 ? 'two' : 'four';
 
-function iou(a: Key, b: { x: number; y: number; w: number; h: number }) {
+function iou(a: Rect, b: Rect) {
   const w = Math.min(a.x + a.w / 2, b.x + b.w / 2) - Math.max(a.x - a.w / 2, b.x - b.w / 2);
   const h = Math.min(a.y + a.h / 2, b.y + b.h / 2) - Math.max(a.y - a.h / 2, b.y - b.h / 2);
   if (w <= 0 || h <= 0) return 0;
@@ -60,13 +84,13 @@ const SAME_VEHICLE = .65;
 const NESTED = .8;
 
 /** How much of the smaller box lies inside the other one. */
-function covered(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) {
+function covered(a: Rect, b: Rect) {
   const w = Math.min(a.x + a.w / 2, b.x + b.w / 2) - Math.max(a.x - a.w / 2, b.x - b.w / 2);
   const h = Math.min(a.y + a.h / 2, b.y + b.h / 2) - Math.max(a.y - a.h / 2, b.y - b.h / 2);
   return w <= 0 || h <= 0 ? 0 : w * h / Math.max(1, Math.min(a.w * a.h, b.w * b.h));
 }
 
-type Drawn = { box: LiveTrack; track: Track };
+type Drawn = { box: LiveTrack; track: Track; /** Seconds since the last sighting, if past it. */ guessed: number };
 
 /** Two boxes lying on each other and moving together are one vehicle read twice. */
 function sameVehicle(a: Drawn, b: Drawn) {
@@ -102,19 +126,65 @@ function joinParts(boxes: BoundingBox[]): BoundingBox[] {
   return result;
 }
 
-function className(track: Track) {
+/**
+ * Cars, vans, pickups and SUVs are all "car". Truck and bus are for vehicles
+ * that stand well above the cars around them, which the detector's own label
+ * does not guarantee. Where no cars have been seen yet, its label must lead.
+ */
+function typeOf(track: Track) {
   let best = 'car', score = -1;
   for (const [name, value] of Object.entries(track.votes)) {
     if (value > score) { best = name; score = value; }
   }
   if (best !== 'car' && best !== 'bus' && best !== 'truck') return best;
-  // Most vehicles are cars, so calling one a truck or a bus needs a clear lead.
   const { car = 0, bus = 0, truck = 0 } = track.votes;
-  if (bus > 1.3 * Math.max(car, truck)) return 'bus';
-  return truck > 1.2 * car && 1.3 * truck >= bus ? 'truck' : 'car';
+  const large = bus + truck;
+  const isLarge = track.tallWeight > .3
+    ? (track.tall >= 1.5 && large > .8 * car) || (track.tall >= 1.3 && large > 2 * car)
+    : Math.max(bus, truck) > 1.3 * car;
+  return !isLarge ? 'car' : bus > 1.6 * truck && track.bestBus >= CLEAR_BUS ? 'bus' : 'truck';
 }
 
-const insideShare = (k: { x: number; y: number; w: number; h: number }, width: number, height: number) =>
+/** Height of a car whose wheels are at a given line of the picture. */
+class CarHeights {
+  private n = 0; private y = 0; private h = 0; private yy = 0; private yh = 0;
+  private low = Infinity; private high = -Infinity;
+
+  add(bottom: number, height: number) {
+    const keep = .998;
+    this.n = this.n * keep + 1;
+    this.y = this.y * keep + bottom; this.h = this.h * keep + height;
+    this.yy = this.yy * keep + bottom * bottom; this.yh = this.yh * keep + bottom * height;
+    this.low = Math.min(this.low, bottom); this.high = Math.max(this.high, bottom);
+  }
+
+  at(bottom: number): number | null {
+    if (this.n < 15) return null;
+    const my = this.y / this.n, mh = this.h / this.n;
+    const spread = this.yy / this.n - my * my;
+    const slope = spread > 1 ? Math.max(0, (this.yh / this.n - my * mh) / spread) : 0;
+    const reach = (this.high - this.low) * .25;
+    if (bottom < this.low - reach || bottom > this.high + reach) return null;
+    const height = mh + slope * (bottom - my);
+    return height > mh * .2 ? height : null;
+  }
+}
+
+/** Straight line through weighted points: its value and slope at `at`. */
+function line(keys: readonly Key[], weights: readonly number[], at: number, value: (key: Key) => number) {
+  let sw = 0, st = 0, sv = 0;
+  keys.forEach((key, i) => { sw += weights[i]; st += weights[i] * (key.t - at); sv += weights[i] * value(key); });
+  const mt = st / sw, mv = sv / sw;
+  let tt = 0, tv = 0;
+  keys.forEach((key, i) => {
+    const dt = key.t - at - mt;
+    tt += weights[i] * dt * dt; tv += weights[i] * dt * (value(key) - mv);
+  });
+  const slope = tt > 1e-9 * sw ? tv / tt : 0;
+  return { value: mv - slope * mt, slope };
+}
+
+const insideShare = (k: Rect, width: number, height: number) =>
   Math.max(0, Math.min(width, k.x + k.w / 2) - Math.max(0, k.x - k.w / 2)) *
   Math.max(0, Math.min(height, k.y + k.h / 2) - Math.max(0, k.y - k.h / 2)) / Math.max(1, k.w * k.h);
 
@@ -131,9 +201,12 @@ export class FeedTracker {
   private interval = .2;
   /** Set only where the road has been measured; without it there is no speed. */
   road: Road | null = null;
+  /** Seconds of sightings that are always known past the picture on screen. */
+  ahead = .3;
   private width = 0;
   private height = 0;
   private nextId = 1;
+  private cars = new CarHeights();
 
   /** Forget every vehicle. Identifiers keep counting up. */
   reset() {
@@ -141,19 +214,107 @@ export class FeedTracker {
     this.gone = [];
     this.lastTime = -Infinity;
     this.interval = .2;
+    this.cars = new CarHeights();
   }
 
   startIdsAt(id: number) { this.nextId = Math.max(1, Math.floor(id)); }
 
-  /** How long a vehicle is carried without being seen again. */
+  /** How long an unseen vehicle can still be recognised as the same one. */
   private coast(track: Track) {
+    if (track.moving === false) return 5;
     return Math.max(track.hits >= 4 ? 1.6 : .8, Math.min(5, this.interval * 2.6));
   }
 
-  private predict(track: Track, time: number): Key {
-    const last = track.keys[track.keys.length - 1];
-    const dt = time - last.t;
-    return { t: time, x: last.x + track.vx * dt, y: last.y + track.vy * dt, w: last.w, h: last.h };
+  /** How long an unseen vehicle stays boxed. One that stands still is still there;
+   * one that moves is carried on along its path, for longer the better that is known. */
+  private hold(track: Track) {
+    if (track.moving === false) return 3;
+    return track.hits >= 6 && track.seen - track.born >= .8 ? .9 : track.hits >= 3 ? .5 : .3;
+  }
+
+  /** The vehicle's whole box at `time`, from the sightings around it. */
+  private fit(track: Track, time: number): Fit {
+    const { keys } = track;
+    const first = keys[0], last = keys[keys.length - 1];
+    if (keys.length === 1) return { x: last.x, y: last.y, w: last.w, h: last.h, vx: 0, vy: 0, vw: 0, vh: 0 };
+    const at = Math.max(first.t, Math.min(last.t, time));
+    // Near the newest sighting there is nothing on the far side to lean on.
+    const edge = Math.max(0, 1 - (last.t - at) / this.ahead);
+    const path = this.around(keys, at, Math.min(1.6, Math.max(.35, this.interval * 2.2) * (1 + .6 * edge)));
+    const size = this.around(keys, at, Math.min(2.4, Math.max(1, this.interval * 5)));
+    const x = line(keys, path, at, key => key.x);
+    // The wheels are the steadiest part of a box, so it is hung from them.
+    const foot = line(keys, path, at, key => key.y + key.h / 2);
+    const w = line(keys, size, at, key => Math.log(key.w));
+    const h = line(keys, size, at, key => Math.log(key.h));
+    const ahead = time - at, grow = Math.max(-.5, Math.min(.5, ahead));
+    const vw = Math.max(-.6, Math.min(.6, w.slope)), vh = Math.max(-.6, Math.min(.6, h.slope));
+    const width = Math.exp(w.value + vw * grow), height = Math.exp(h.value + vh * grow);
+    return { x: x.value + x.slope * ahead, y: foot.value + foot.slope * ahead - height / 2, w: width, h: height,
+      vx: x.slope, vy: foot.slope, vw, vh };
+  }
+
+  /** The fit, eased in from the box that is on screen: it moves on at the
+   * vehicle's own speed, and what a new sighting changes never shows as a jump. */
+  private eased(track: Track, time: number): Rect {
+    const fit = this.fit(track, time), { shown } = track;
+    const dt = shown ? time - shown.t : -1;
+    if (shown && dt === 0) return shown;
+    let box: Rect = fit;
+    if (shown && dt > 0 && dt < .3) {
+      const x = shown.x + fit.vx * dt, foot = shown.y + shown.h / 2 + fit.vy * dt;
+      const offX = fit.x - x, offFoot = fit.y + fit.h / 2 - foot;
+      // Further off than its own size is another place, not a wobble.
+      if (Math.hypot(offX, offFoot) < Math.max(fit.w, fit.h)) {
+        const k = 1 - Math.exp(-dt / SETTLE_SEC);
+        const w = shown.w * Math.exp(fit.vw * dt), h = shown.h * Math.exp(fit.vh * dt);
+        box = { x: x + offX * k, y: 0, w: w * (fit.w / w) ** k, h: h * (fit.h / h) ** k };
+        box.y = foot + offFoot * k - box.h / 2;
+      }
+    }
+    track.shown = { t: time, x: box.x, y: box.y, w: box.w, h: box.h };
+    return box;
+  }
+
+  /**
+   * How much each sighting counts at a given time. Weight fades to nothing at
+   * `reach` before and `ahead` after it. New sightings land beyond that, so
+   * their arrival never moves a box that is already on screen.
+   */
+  private around(keys: readonly Key[], at: number, reach: number) {
+    return keys.map(key => {
+      const gap = key.t - at, u = gap > 0 ? gap / Math.min(reach, this.ahead) : -gap / reach;
+      const near = u < 1 ? (1 - u * u * u) ** 3 : 0;
+      // The trace of weight left further away only matters where nothing is near.
+      return (near + 1e-3 * Math.exp(-4 * Math.abs(gap))) * key.q;
+    });
+  }
+
+  private predict(track: Track, time: number): Rect { return this.fit(track, time); }
+
+  /** One sighting as a key, completing a vehicle that the picture's edge cuts off. */
+  private measured(track: Track | null, box: BoundingBox, time: number): Key {
+    const edge = Math.max(3, this.width * .004);
+    const left = box.x - box.w / 2, right = box.x + box.w / 2, top = box.y - box.h / 2, bottom = box.y + box.h / 2;
+    const cut = { left: left < edge, right: right > this.width - edge, top: top < edge, bottom: bottom > this.height - edge };
+    const isCut = cut.left || cut.right || cut.top || cut.bottom;
+    const key: Key = { t: time, x: box.x, y: box.y, w: box.w, h: box.h, q: 1, cut: isCut ? cut : null };
+    const whole = track?.keys.findLast(other => !other.cut);
+    return isCut && whole ? complete(key, whole) : key;
+  }
+
+  /** Trust a sighting less where its size or place does not fit the others. */
+  private weigh(track: Track) {
+    const { keys } = track;
+    for (let i = Math.max(0, keys.length - 2); i < keys.length; i++) {
+      const key = keys[i], others = keys.filter((other, n) => n !== i && Math.abs(other.t - key.t) < 1.2);
+      if (others.length < 3) continue;
+      const weights = others.map(other => other.q);
+      const dw = Math.log(key.w) - line(others, weights, key.t, other => Math.log(other.w)).value;
+      const dh = Math.log(key.h) - line(others, weights, key.t, other => Math.log(other.h)).value;
+      const off = Math.max(Math.abs(dw), Math.abs(dh)) / .15;
+      key.q = Math.max(.03, 1 / (1 + off * off * off));
+    }
   }
 
   update(detections: readonly BoundingBox[], time: number, width: number, height: number): void {
@@ -201,7 +362,7 @@ export class FeedTracker {
         if (usedTracks.has(pair.t) || usedBoxes.has(pair.d)) continue;
         usedTracks.add(pair.t);
         usedBoxes.add(pair.d);
-        this.correct(this.tracks[pair.t], predicted[pair.t], boxes[pair.d], time);
+        this.correct(this.tracks[pair.t], boxes[pair.d], time);
       }
     }
 
@@ -211,11 +372,12 @@ export class FeedTracker {
       if (this.tracks.some((track, t) => usedTracks.has(t) && (iou(predicted[t], box) > .6 ||
           (isHeavy(box.classId) && track.heavy && covered(predicted[t], box) >= SAME_VEHICLE)))) return;
       const track: Track = {
-        id: this.nextId++, keys: [{ t: time, x: box.x, y: box.y, w: box.w, h: box.h }],
+        id: this.nextId++, keys: [this.measured(null, box, time)],
         born: time, seen: time, vx: 0, vy: 0, hits: 1, confirmed: box.prob >= .65, strong: isPrimaryVehicle(box),
         clear: isPrimaryVehicle(box) ? 1 : 0,
         heavy: isHeavy(box.classId),
-        confidence: box.prob, votes: {}, speed: null, moving: null, speedAt: -Infinity
+        confidence: box.prob, best: box.prob, bestBus: 0, votes: {}, tall: 0, tallWeight: 0, name: 'car', renameAt: Infinity,
+        estimate: null, speed: null, moving: null, speedAt: -Infinity, shown: null
       };
       this.vote(track, box);
       this.tracks.push(track);
@@ -254,47 +416,52 @@ export class FeedTracker {
     const cut = box.x - box.w / 2 < 3 || box.y - box.h / 2 < 3 ||
       box.x + box.w / 2 > this.width - 3 || box.y + box.h / 2 > this.height - 3;
     const weight = cut ? size * .3 : size;
+    if (!cut) track.bestBus = Math.max(track.bestBus, box.classScores?.bus ?? (box.classId === 5 ? box.prob : 0));
     const add = (name: string, value: number) => { track.votes[name] = (track.votes[name] ?? 0) + value * weight; };
     if (box.classScores && (box.classId === 5 || box.classId === 7)) {
       add('car', box.classScores.car ?? 0);
       add('bus', box.classScores.bus);
       add('truck', box.classScores.truck);
     } else add(box.className, box.prob);
+    if (!cut) {
+      const bottom = box.y + box.h / 2, usual = this.cars.at(bottom);
+      if (usual) {
+        track.tall = (track.tall * track.tallWeight + box.h / usual * weight) / (track.tallWeight + weight);
+        track.tallWeight = Math.min(4, track.tallWeight + weight);
+      }
+      if (box.classId === 2 && box.prob >= .55) this.cars.add(bottom, box.h);
+    }
+    // A new name must hold for a while, so that a label never flickers.
+    const name = typeOf(track);
+    if (name === track.name) track.renameAt = Infinity;
+    else if (track.hits <= 3) track.name = name;
+    else if (track.renameAt === Infinity) track.renameAt = this.lastTime + .4;
+    else if (this.lastTime >= track.renameAt) { track.name = name; track.renameAt = Infinity; }
   }
 
-  private correct(track: Track, p: Key, box: BoundingBox, time: number) {
-    const last = track.keys[track.keys.length - 1];
-    const dt = Math.max(.001, time - track.seen);
-    // Follow the detector closely for position; ease size so boxes never pulse.
-    // The second sighting is taken as it is, so the first speed is not short.
-    const follow = track.hits < 2 ? 1 : .75;
-    const x = p.x + (box.x - p.x) * follow;
-    const y = p.y + (box.y - p.y) * follow;
-    const settling = track.hits < 3;
-    const leaving = box.x - box.w / 2 < 3 || box.y - box.h / 2 < 3 ||
-      box.x + box.w / 2 > this.width - 3 || box.y + box.h / 2 > this.height - 3;
-    const ease = (from: number, to: number) => {
-      if (settling) return from + (to - from) * .7;
-      const most = from * (leaving ? 2.5 : .9) * dt;
-      return from + Math.max(-most, Math.min(most, (to - from) * .55));
-    };
-    const w = ease(last.w, box.w), h = ease(last.h, box.h);
-    // Motion is measured between actual sightings.
-    const vx = (x - last.x) / dt, vy = (y - last.y) / dt;
-    const blend = track.hits < 2 ? 1 : .4;
-    track.vx += (vx - track.vx) * blend;
-    track.vy += (vy - track.vy) * blend;
-    track.keys.push({ t: time, x, y, w, h });
+  private correct(track: Track, box: BoundingBox, time: number) {
+    const key = this.measured(track, box, time);
+    // The first whole view tells how large the vehicle was while it came in.
+    if (!key.cut && track.keys.every(other => other.cut)) track.keys = track.keys.map(other => complete(other, key));
+    track.keys.push(key);
+    this.weigh(track);
     track.seen = time;
     track.hits += 1;
+    const now = this.fit(track, time);
+    track.vx = now.vx;
+    track.vy = now.vy;
     track.strong ||= isPrimaryVehicle(box);
     const first = track.keys[0];
-    const moved = Math.hypot(x - first.x, y - first.y) > .4 * Math.sqrt(w * h) || w * h > first.w * first.h * 1.35;
-    if (isPrimaryVehicle(box)) track.clear += 1;
     track.heavy ||= isHeavy(box.classId);
+    track.best = Math.max(track.best, box.prob);
+    // A car that reads as half a truck is not one of them.
+    const faintHeavy = track.heavy && track.best < CLEAR_HEAVY && typeOf(track) !== 'car';
+    const moved = Math.hypot(now.x - first.x, now.y - first.y) > .4 * Math.sqrt(now.w * now.h) ||
+      (!faintHeavy && now.w * now.h > first.w * first.h * 1.35);
+    if (isPrimaryVehicle(box)) track.clear += 1;
     // A road sign the detector takes for a car now and then scores faintly in
     // between. Something that has not moved and does that needs a third clear look.
-    const steady = track.clear === track.hits || track.clear >= 3;
+    const steady = !faintHeavy && (track.clear === track.hits || track.clear >= 3);
     track.confirmed ||= box.prob >= .65 ||
       (track.strong ? track.hits >= 2 && (moved || steady) : track.hits >= 3 && moved);
     track.confidence = box.prob;
@@ -303,56 +470,55 @@ export class FeedTracker {
   }
 
   private measureSpeed(track: Track, time: number) {
-    if (time - track.born < 1 || time - track.speedAt < .8) return;
+    if (time - track.born < .9 || time - track.speedAt < .5) return;
     const now = track.keys[track.keys.length - 1];
     // A tiny distant box moves by less than its own jitter: no reading from it.
     if (Math.max(now.w, now.h) < this.width * .02) return;
     // A box cut off by the frame edge no longer sits where the wheels are.
-    if (now.x - now.w / 2 < 3 || now.x + now.w / 2 > this.width - 3 || now.y + now.h / 2 > this.height - 3) return;
-    let past: Key | undefined;
-    for (const key of track.keys) {
-      if (now.t - key.t < .7) break;
-      past = key;
-      if (now.t - key.t <= 2) break;
-    }
-    if (!past) return;
+    if (now.cut?.left || now.cut?.right || now.cut?.bottom) return;
+    const from = this.fit(track, Math.max(track.born, time - 1.5));
     track.speedAt = time;
     // Less than a tenth of the vehicle's size is box noise. Only a vehicle that
     // is close enough to show its motion is then called standing.
-    const moved = Math.hypot(now.x - past.x, now.y + now.h / 2 - past.y - past.h / 2) >=
-      Math.max(2, Math.min(now.w, now.h) * .1);
+    const shift = Math.hypot(now.x - from.x, now.y + now.h / 2 - from.y - from.h / 2);
+    const size = Math.min(now.w, now.h);
+    // A standing vehicle has to move clearly before it counts as moving again.
+    const moved = shift >= Math.max(2, size * (track.moving === false ? .2 : .1));
     if (!moved && Math.max(now.w, now.h) < this.width * .04) return;
     track.moving = moved;
     if (!this.road) return;
-    const kmh = moved ? roadKmh(this.road, past, now, now.t - past.t, this.width, this.height) : 0;
+    if (!moved) { track.estimate = track.speed = 0; return; }
+    const kmh = pathKmh(this.road, track.keys.filter(key => time - key.t <= 2.5 && !key.cut?.bottom), this.width, this.height);
     if (kmh === null) return;
-    track.speed = !track.speed || kmh === 0 ? kmh : track.speed * .6 + kmh * .4;
+    track.estimate = !track.estimate ? kmh : track.estimate + (kmh - track.estimate) * .35;
+    // The number on screen changes only when the speed really has.
+    if (!track.speed || Math.abs(track.estimate - track.speed) >= 2) track.speed = Math.round(track.estimate);
   }
 
-  /** Every confirmed vehicle as it should be drawn on the picture at `time`. */
+  /** The boxes for the picture now going on screen. */
+  draw(time: number): LiveTrack[] {
+    return this.boxes(time, track => this.eased(track, time));
+  }
+
+  /** Every confirmed vehicle at `time`. */
   boxesAt(time: number): LiveTrack[] {
+    return this.boxes(time, track => this.fit(track, time));
+  }
+
+  private boxes(time: number, place: (track: Track) => Rect): LiveTrack[] {
     const result: Drawn[] = [];
     for (const track of [...this.gone, ...this.tracks]) {
-      if (!track.confirmed || time < track.keys[0].t - .12) continue;
       const last = track.keys[track.keys.length - 1];
-      let box: Key;
-      if (time >= last.t) {
-        if (time - last.t > HOLD_SEC) continue;
-        box = this.predict(track, time);
-      } else {
-        let i = track.keys.length - 1;
-        while (i > 0 && track.keys[i - 1].t > time) i--;
-        const a = track.keys[Math.max(0, i - 1)], b = track.keys[i];
-        const f = b.t > a.t ? Math.max(0, Math.min(1, (time - a.t) / (b.t - a.t))) : 0;
-        box = { t: time, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f,
-          w: a.w + (b.w - a.w) * f, h: a.h + (b.h - a.h) * f };
-      }
-      // A carried box mostly outside the picture is a vehicle that has left.
-      if (insideShare(box, this.width, this.height) < (time > last.t + .2 ? .6 : .2)) continue;
+      if (!track.confirmed || time < track.keys[0].t - (track.hits >= 3 ? .25 : .12)) continue;
+      if (time - last.t > this.hold(track)) continue;
+      const box = place(track);
+      // A box mostly outside the picture is a vehicle that has left.
+      if (insideShare(box, this.width, this.height) < (time > last.t + .2 ? .4 : .1)) continue;
       const left = Math.max(0, box.x - box.w / 2), right = Math.min(this.width, box.x + box.w / 2);
       const top = Math.max(0, box.y - box.h / 2), bottom = Math.min(this.height, box.y + box.h / 2);
-      result.push({ track, box: {
-        id: track.id, className: className(track), confidence: track.confidence,
+      if (right - left < 3 || bottom - top < 3) continue;
+      result.push({ track, guessed: time - last.t, box: {
+        id: track.id, className: track.name, confidence: track.confidence,
         x: (left + right) / 2, y: (top + bottom) / 2, w: right - left, h: bottom - top,
         vx: track.vx, vy: track.vy, motionPxPerSec: Math.hypot(track.vx, track.vy),
         associationConfirmed: true, isPredicted: false, lastDetectedAt: track.seen,
@@ -361,7 +527,26 @@ export class FeedTracker {
       } });
     }
     return result
-      .filter(drawn => !result.some(other => other !== drawn && outranks(other, drawn) && sameVehicle(other, drawn)))
+      .filter(drawn => !result.some(other => other !== drawn && (
+        (outranks(other, drawn) && sameVehicle(other, drawn)) ||
+        // A carried box that has drifted onto a vehicle in plain view is wrong.
+        (drawn.guessed > .25 && other.guessed < drawn.guessed - .2 && covered(other.box, drawn.box) > .4))))
       .map(drawn => drawn.box);
   }
+}
+
+/** Extend a box that the picture's edge cuts off to the vehicle's full size. */
+function complete(key: Key, whole: Rect): Key {
+  const { cut } = key;
+  if (!cut) return key;
+  const result = { ...key };
+  if (cut.left !== cut.right && whole.w > key.w) {
+    result.x = cut.left ? key.x + key.w / 2 - whole.w / 2 : key.x - key.w / 2 + whole.w / 2;
+    result.w = whole.w;
+  }
+  if (cut.top !== cut.bottom && whole.h > key.h) {
+    result.y = cut.top ? key.y + key.h / 2 - whole.h / 2 : key.y - key.h / 2 + whole.h / 2;
+    result.h = whole.h;
+  }
+  return result;
 }

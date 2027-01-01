@@ -50,11 +50,11 @@ function expectNativeRouteClick(selector: string, destination: string) {
 }
 
 describe('native browser navigation from the public landing page', () => {
-  it('isolates vehicle types on the road and keeps a working workspace entry link', () => {
+  it('isolates vehicle types in the clip and keeps a working workspace entry link', () => {
     const { host, dispose } = mountLanding();
     try {
       const trucks = Array.from(host.querySelectorAll<HTMLButtonElement>('.vgn-hero-demo button'))
-        .find(button => button.textContent === 'Trucks')!;
+        .find(button => button.textContent?.startsWith('Trucks'))!;
       act(() => trucks.click());
       expect(trucks.getAttribute('aria-pressed')).toBe('true');
       expect(host.querySelector('#platform a[href="/register"]')).not.toBeNull();

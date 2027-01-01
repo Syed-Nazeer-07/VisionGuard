@@ -21,5 +21,9 @@ export function AuthCardLayout({
         {signInLink && <Link to="/login" className="vg-auth-back"><ArrowLeft size={16}/> Back to sign in</Link>}
       </section>
     </div>
+    <figure className="vg-auth-picture">
+      <img src="/imagery/motorway-detections.webp" alt="Motorway traffic with a labelled box on each vehicle"/>
+      <figcaption>Recorded in VisionGuard. Footage: Kathinka Engels, CC BY 4.0</figcaption>
+    </figure>
   </main>;
 }

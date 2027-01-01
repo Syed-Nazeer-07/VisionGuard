@@ -1,4 +1,4 @@
-import { Film, ScanLine, Upload } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { localAnalysisStorage } from '../../services/localAnalysisStorage';
 import { activityLedger } from '../../services/activityLedger';
 import type { AnalysisRefs } from './useAnalysisRefs';
@@ -7,7 +7,7 @@ import { ModelStatus } from '../../components/analysis/ModelStatus';
 
 /** The video and overlay canvas, or the empty player. */
 export function PlayerVideo({
-  refs, state, demo, ownerId, resetTracks, startDetector, syncReviewRate, openSources, onSample
+  refs, state, demo, ownerId, resetTracks, startDetector, syncReviewRate, empty
 }: {
   refs: AnalysisRefs;
   state: AnalysisState;
@@ -16,8 +16,8 @@ export function PlayerVideo({
   resetTracks: () => void;
   startDetector: () => void;
   syncReviewRate: (rate: number) => void;
-  openSources: () => void;
-  onSample: () => void;
+  /** Shown while no video is open. */
+  empty: ReactNode;
 }) {
   const { currentFileRef, captureStalledRef, webcamRef, videoRef, canvasRef, restoreTimeRef, viewRef,
     resultsRef, firstFrameResolveRef, pointerRef, qualityRateRef } = refs;
@@ -122,18 +122,6 @@ export function PlayerVideo({
                 : (inspecting || streamHealth === 'buffering') &&
                   <progress className="vg-inference-loading" aria-label={inspecting ? 'Scanning frame' : 'Buffering'}/>}
             </>
-          ) : (
-            <div className="vg-player-welcome">
-              <div>
-                <ScanLine size={30} strokeWidth={1.4} aria-hidden="true"/>
-                <h2>Open a traffic scene</h2>
-                <p>Start with a recording, live camera or shared browser tab.</p>
-                <div>
-                  {!demo && <button type="button" onClick={openSources} className="vg-primary"><Upload size={16}/> Choose source</button>}
-                  <button type="button" onClick={onSample} className="vg-secondary"><Film size={16}/> Try sample footage</button>
-                </div>
-              </div>
-            </div>
-          )}
+          ) : empty}
   </>);
 }
