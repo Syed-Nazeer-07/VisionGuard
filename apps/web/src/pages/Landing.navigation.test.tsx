@@ -82,8 +82,15 @@ describe('native browser navigation from the public landing page', () => {
     }
   });
 
-  it('does not intercept the header Get started link', () => {
-    expectNativeRouteClick('.vgn-nav-actions a[href="/register"]', '/register');
+  it('shows Get started once on the first screen, and never in the header or its menu', () => {
+    const { host, dispose } = mountLanding();
+    try {
+      act(() => host.querySelector<HTMLButtonElement>('.vgn-menu-button')?.click());
+      expect(host.querySelectorAll('.vgn-header a[href="/register"]')).toHaveLength(0);
+      expect(host.querySelectorAll('.vgn-hero a[href="/register"]')).toHaveLength(1);
+    } finally {
+      dispose();
+    }
   });
   it('does not intercept the header Sign in link', () => {
     expectNativeRouteClick('.vgn-nav-actions a[href="/login"]', '/login');
@@ -97,14 +104,14 @@ describe('native browser navigation from the public landing page', () => {
   it('does not intercept the closing Sign in link', () => {
     expectNativeRouteClick('.vgn-cta-actions a[href="/login"]', '/login');
   });
-  it('keeps a usable native registration link in the mobile menu', () => {
+  it('keeps a usable native sign-in link in the mobile menu', () => {
     const { host, dispose } = mountLanding();
     try {
       const toggle = host.querySelector<HTMLButtonElement>('.vgn-menu-button');
       expect(toggle).not.toBeNull();
       act(() => toggle?.click());
-      const link = host.querySelector<HTMLAnchorElement>('.vgn-mobile-navigation a[href="/register"]');
-      expect(link?.getAttribute('href')).toBe('/register');
+      const link = host.querySelector<HTMLAnchorElement>('.vgn-mobile-navigation a[href="/login"]');
+      expect(link?.getAttribute('href')).toBe('/login');
       expect(link?.tagName).toBe('A');
     } finally {
       dispose();

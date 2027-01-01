@@ -142,6 +142,39 @@ describe('feed tracker', () => {
     }
   });
 
+  it('lets go of a vehicle that seems to jump to a sign and stop dead there', () => {
+    const sign = (i: number) => car(297, 65 + i % 2, .5, 16, 18);
+    // Two looks at a passing car, or one clear look that was boxed at once.
+    for (const passing of [[car(363, 13, .5, 23, 11), car(333, 27, .5, 14, 8)], [car(250, 41, .8, 29, 34)]]) {
+      const tracker = new FeedTracker();
+      passing.forEach((box, i) => tracker.update([box], i * .2, 480, 270));
+      for (let i = 0; i < 20; i++) tracker.update([sign(i)], .4 + i * .2, 480, 270);
+      expect(tracker.boxesAt(4.2)).toHaveLength(0);
+    }
+  });
+
+  it('does not take a small sign for a vehicle because of one clear look', () => {
+    // Clear at first sight, and clear later on.
+    for (const clear of [0, 5]) {
+      const tracker = new FeedTracker();
+      for (let i = 0; i < 12; i++) {
+        tracker.update([car(297, 65 + i % 2, i === clear ? .72 : .5, 15, 18)], i * .2, 480, 270);
+        expect(tracker.boxesAt(i * .2)).toHaveLength(0);
+      }
+    }
+  });
+
+  it('does not send a box flying when the last sighting was of something else', () => {
+    const tracker = new FeedTracker();
+    // As recorded on the sample clip: at the end, the lorry behind is taken for the car.
+    [[636, 328, 15, 12], [636, 324, 11, 9], [631, 321, 23, 14], [630, 321, 23, 12], [631, 301, 24, 14]]
+      .forEach(([x, y, w, h], i) => tracker.update([car(x, y, .5, w, h)], i * .1, 960, 540));
+    for (let t = .5; t < 1.4; t += .1) {
+      tracker.update([], t, 960, 540);
+      for (const box of tracker.boxesAt(t)) expect(box.y).toBeGreaterThan(290);
+    }
+  });
+
   it('boxes a standing vehicle that only close-ups show, and keeps the box between them', () => {
     const tracker = new FeedTracker();
     for (let i = 0; i < 40; i++) {

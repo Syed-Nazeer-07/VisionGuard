@@ -235,12 +235,10 @@ def main():
             print(f"Checking native navigation at {width}x{height}", flush=True)
             if driver.execute_script("return innerWidth") <= 1020:
                 check_click_target(driver, "", "/login")
-                check_click_target(driver, "", "/register")
             else:
                 check_click_target(driver, '.vgn-nav-actions a[href="/login"]', "/login")
-                check_click_target(driver, '.vgn-nav-actions a[href="/register"]', "/register")
-                check_click_target(driver, '.vgn-nav-actions a[href="/register"]',
-                                   "/register", scrolled=True)
+                check_click_target(driver, '.vgn-nav-actions a[href="/login"]', "/login", scrolled=True)
+            check_click_target(driver, '.vgn-hero-actions a[href="/register"]', "/register")
             check_click_target(driver, '.vgn-cta-actions a[href="/register"]', "/register")
             check_click_target(driver, '.vgn-cta-actions a[href="/login"]', "/login")
             check_anchor_scroll(driver)

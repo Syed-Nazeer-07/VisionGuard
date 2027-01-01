@@ -20,6 +20,9 @@ describe('recorded detections on the landing page', () => {
       expect(at.length % 5).toBe(0);
       expect(at.every(Number.isFinite)).toBe(true);
     }
+    // The road ends below this line: no box may float in the trees above it.
+    for (let time = 0; time < 19; time += .1)
+      for (const box of tracksAt(shipped, time)) expect(box.y + box.h / 2).toBeGreaterThan(305);
     for (let time = 1; time < 18; time += 1) expect(tracksAt(shipped, time).length).toBeGreaterThan(3);
   });
 });

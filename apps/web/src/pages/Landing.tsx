@@ -68,7 +68,6 @@ export function Landing() {
           <ThemeControl expanded/>
           <div className="vgn-nav-actions">
             <a className="vgn-sign-in" href="/login">Sign in</a>
-            <a className="vgn-button vgn-button-accent" href="/register">Get started <ArrowUpRight size={16}/></a>
           </div>
           <button type="button" ref={menuRef} className="vgn-menu-button" aria-expanded={mobileOpen}
             aria-controls="vgn-mobile-navigation" aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'}
@@ -78,7 +77,6 @@ export function Landing() {
       {mobileOpen && <nav className="vgn-mobile-navigation" id="vgn-mobile-navigation" aria-label="Mobile navigation">
         {sectionLinks}
         <a href="/login">Sign in <ChevronRight size={16}/></a>
-        <a href="/register">Get started <ArrowUpRight size={16}/></a>
       </nav>}
     </header>
 

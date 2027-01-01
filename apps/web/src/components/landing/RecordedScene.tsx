@@ -5,6 +5,8 @@ import { tracksAt, type Recording } from './recording';
 
 const TYPES = [['all', 'All vehicles'], ['car', 'Cars'], ['truck', 'Trucks']] as const;
 type Filter = typeof TYPES[number][0];
+/** The moment shown to someone who has asked for less motion. */
+const STILL_SEC = 9;
 
 /** The sample clip with the boxes VisionGuard drew on it, recorded once so that
  * the page does not have to load the detector. */
@@ -21,8 +23,11 @@ export function RecordedScene() {
     if (!v || !c || !context) return;
     const media = v, surface = c, ctx = context, anchors = new Map<number, LiveLabelAnchor>();
     let recording: Recording | null = null, callback = 0, frame = 0, closed = false, visible = true, shown = '', lastTime = 0;
+    // Until the clip shows a frame of its own, the poster is on screen: another moment.
+    let started = false;
 
     function draw(time: number) {
+      started = true;
       lastTime = time;
       const width = surface.clientWidth, height = surface.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.round(width * dpr), h = Math.round(height * dpr);
@@ -46,11 +51,11 @@ export function RecordedScene() {
       else frame = requestAnimationFrame(() => { if (!media.paused) draw(media.currentTime); next(); });
     }
     next();
-    redraw.current = () => draw(precise ? lastTime : media.currentTime);
+    redraw.current = () => { if (started) draw(precise ? lastTime : media.currentTime); };
     void fetch('/imagery/motorway-sample-tracks.json').then(response => response.json()).then((data: Recording) => {
       if (closed) return;
       recording = data;
-      draw(media.currentTime);
+      redraw.current();
     }).catch(() => { /* The clip still plays without its boxes. */ });
 
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -61,6 +66,14 @@ export function RecordedScene() {
     media.addEventListener('play', onPlay);
     media.addEventListener('pause', onPause);
     play();
+    // Without motion, show one frame of the clip together with its boxes.
+    const showStill = () => { if (media.paused && !media.currentTime) media.currentTime = STILL_SEC; };
+    const onSeeked = () => { if (!precise) draw(media.currentTime); };
+    media.addEventListener('seeked', onSeeked);
+    if (still) {
+      if (media.readyState >= 2) showStill();
+      else media.addEventListener('loadeddata', showStill, { once: true });
+    }
     const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(() => redraw.current()) : null;
     sizes?.observe(surface);
     const sight = typeof IntersectionObserver === 'function' ? new IntersectionObserver(([entry]) => {
@@ -76,6 +89,8 @@ export function RecordedScene() {
       sight?.disconnect();
       media.removeEventListener('play', onPlay);
       media.removeEventListener('pause', onPause);
+      media.removeEventListener('seeked', onSeeked);
+      media.removeEventListener('loadeddata', showStill);
       redraw.current = () => {};
     };
   }, []);

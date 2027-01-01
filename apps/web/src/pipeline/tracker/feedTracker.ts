@@ -74,6 +74,12 @@ const RELOOK_SEC = 1.6;
 const CLEAR_HEAVY = .55;
 // A large vehicle is called a truck unless it has clearly looked like a bus.
 const CLEAR_BUS = .5;
+// A vehicle out of sight is let go once its place is this unsure, in its own sizes.
+const LOST = .25;
+// What is upright and lower than this part of the picture can be a road sign, and
+// needs this clear a look to count as a vehicle before it has moved.
+const SIGN_HIGH = .08;
+const SURE_SIGN = .85;
 const family = (classId: number) => classId === 1 || classId === 3 ? 'two' : 'four';
 
 function iou(a: Rect, b: Rect) {
@@ -202,6 +208,18 @@ function line(keys: readonly Key[], weights: readonly number[], at: number, valu
   return { value: mv - slope * mt, slope };
 }
 
+const distance = (a: Rect, b: Rect) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** Where a track last jumped and then stood still at once, which no vehicle
+ * does: what came before was something else. 0 if it never did. */
+function stoppedDead(keys: readonly Key[], size: number) {
+  for (let i = keys.length - 1; i >= 2; i--) {
+    const jump = distance(keys[i - 2], keys[i - 1]);
+    if (jump > .8 * size && distance(keys[i - 1], keys[i]) < .25 * jump) return i - 1;
+  }
+  return 0;
+}
+
 const insideShare = (k: Rect, width: number, height: number) =>
   Math.max(0, Math.min(width, k.x + k.w / 2) - Math.max(0, k.x - k.w / 2)) *
   Math.max(0, Math.min(height, k.y + k.h / 2) - Math.max(0, k.y - k.h / 2)) / Math.max(1, k.w * k.h);
@@ -260,6 +278,29 @@ export class FeedTracker {
     return track.hits >= 6 && track.seen - track.born >= .8 ? .9 : track.hits >= 3 ? .5 : .3;
   }
 
+  /** How clear one look must be to count as a vehicle at once. */
+  private sure(box: Rect, upright: boolean) {
+    return upright && box.h < SIGN_HIGH * this.height ? SURE_SIGN : .65;
+  }
+
+  /** How a vehicle that is out of sight moves on, and how far off that may be
+   * after `gap` seconds. One sighting of something else bends the end of a path:
+   * the whole of the last seconds says better where the vehicle went, and
+   * sightings that do not lie on one line say that nobody knows. */
+  private carried(track: Track, gap: number) {
+    const last = track.keys[track.keys.length - 1];
+    const keys = track.keys.filter(key => last.t - key.t < 1.6), even = keys.map(() => 1);
+    const size = Math.sqrt(last.w * last.h);
+    const x = line(keys, even, last.t, key => key.x), foot = line(keys, even, last.t, key => key.y + key.h / 2);
+    const mean = keys.reduce((sum, key) => sum + key.t - last.t, 0) / keys.length;
+    const spread = keys.reduce((sum, key) => sum + (key.t - last.t - mean) ** 2, 0);
+    const miss = keys.reduce((sum, key) => sum + (key.x - x.value - x.slope * (key.t - last.t)) ** 2 +
+      (key.y + key.h / 2 - foot.value - foot.slope * (key.t - last.t)) ** 2, 0);
+    const noise = keys.length > 2 ? Math.max(.04 * size, Math.sqrt(miss / (keys.length - 2))) : .2 * size;
+    return { vx: x.slope, vy: foot.slope,
+      doubt: spread > 0 ? noise * Math.sqrt(1 / keys.length + (gap - mean) ** 2 / spread) / size : 0 };
+  }
+
   /** The vehicle's whole box at `time`, from the sightings around it. */
   private fit(track: Track, time: number): Fit {
     const { keys } = track;
@@ -276,6 +317,7 @@ export class FeedTracker {
     const w = line(keys, size, at, key => Math.log(key.w));
     const h = line(keys, size, at, key => Math.log(key.h));
     const ahead = time - at, grow = Math.max(-.5, Math.min(.5, ahead));
+    if (ahead > 0) { const on = this.carried(track, ahead); x.slope = on.vx; foot.slope = on.vy; }
     const vw = Math.max(-.6, Math.min(.6, w.slope)), vh = Math.max(-.6, Math.min(.6, h.slope));
     const width = Math.exp(w.value + vw * grow), height = Math.exp(h.value + vh * grow);
     return { x: x.value + x.slope * ahead, y: foot.value + foot.slope * ahead - height / 2, w: width, h: height,
@@ -415,9 +457,11 @@ export class FeedTracker {
       // A second box on top of a tracked vehicle is the same vehicle.
       if (this.tracks.some((track, t) => usedTracks.has(t) && (iou(predicted[t], box) > .6 ||
           (isHeavy(box.classId) && isLarge(track) && covered(predicted[t], box) >= SAME_VEHICLE)))) return;
+      const first = this.measured(null, box, time);
       const track: Track = {
-        id: this.nextId++, keys: [this.measured(null, box, time)],
-        born: time, seen: time, vx: 0, vy: 0, hits: 1, confirmed: box.prob >= .65, strong: isPrimaryVehicle(box),
+        id: this.nextId++, keys: [first],
+        born: time, seen: time, vx: 0, vy: 0, hits: 1, strong: isPrimaryVehicle(box),
+        confirmed: box.prob >= this.sure(first, family(box.classId) === 'four' && first.w < first.h),
         looks: 0, clear: 0, closeLooks: 0, closeClear: 0,
         heavy: isHeavy(box.classId),
         confidence: box.prob, best: box.prob, bestBus: 0, votes: {}, tall: 0, tallWeight: 0, name: 'car', renameAt: Infinity,
@@ -509,17 +553,26 @@ export class FeedTracker {
     // A road sign taken for a car scores faintly most of the time, also close
     // up. A real vehicle that stands still looks clear at least when close up.
     // In some light a sign scores like a car all day, but is taller than wide.
-    const narrow = (k: Rect) => k.w < .9 * k.h;
+    const narrow = (k: Rect) => k.w < k.h;
     const upright = family(box.classId) === 'four' && (narrow(box) || track.keys.filter(narrow).length * 2 > track.keys.length);
     const steady = !faintHeavy && !upright && (
       (track.clear >= 2 && track.clear === track.looks) || (track.clear >= 3 && track.clear * 3 >= track.looks) ||
       (track.closeClear >= (track.looks ? 3 : 2) && track.closeClear * 2 > track.closeLooks));
-    // A car seen once beside a sign, and then the sign, looks like one thing that
-    // moved. What is upright has to keep on moving, from one sighting to the next.
-    const before = track.keys[track.keys.length - 2], size = Math.sqrt(now.w * now.h);
-    const was = Math.hypot(before.x - first.x, before.y - first.y), is = Math.hypot(key.x - first.x, key.y - first.y);
-    const travels = moved && (!upright || (was > .15 * size && is > was + .05 * size));
-    track.confirmed ||= box.prob >= .65 ||
+    // A passing car and then a sign look like one thing that moved. What is
+    // upright has to have moved at more than one sighting since it last stopped dead.
+    const size = Math.sqrt(now.w * now.h), stop = stoppedDead(track.keys, size), from = track.keys[stop];
+    const sure = this.sure(now, upright);
+    if (stop && upright && box.prob < sure && track.confirmed) {
+      // The vehicle has gone. This starts again as something not yet known.
+      track.keys = track.keys.slice(stop);
+      track.confirmed = false;
+      track.hits = track.looks = track.keys.length;
+      track.clear = track.closeLooks = track.closeClear = 0;
+      track.best = box.prob;
+    }
+    const before = track.keys[track.keys.length - 2];
+    const travels = moved && (!upright || (distance(before, from) > .15 * size && distance(key, from) > .4 * size));
+    track.confirmed ||= box.prob >= sure ||
       (track.strong ? track.hits >= 2 && (travels || steady) : track.hits >= 3 && travels);
     track.confidence = box.prob;
     this.vote(track, box);
@@ -568,6 +621,7 @@ export class FeedTracker {
       const last = track.keys[track.keys.length - 1];
       if (!track.confirmed || time < track.keys[0].t - (track.hits >= 3 ? .25 : .12)) continue;
       if (time - last.t > this.hold(track)) continue;
+      if (time > last.t && !this.stands(track) && this.carried(track, time - last.t).doubt > LOST) continue;
       const box = place(track);
       // A box mostly outside the picture is a vehicle that has left.
       if (insideShare(box, this.width, this.height) < (time > last.t + .2 ? .4 : .1)) continue;

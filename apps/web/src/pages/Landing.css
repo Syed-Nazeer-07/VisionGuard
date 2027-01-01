@@ -34,7 +34,6 @@
 .vgn-button-accent:hover { background: var(--vg-action-hover); }
 .vgn-button-line { border-color: var(--vg-border); background: var(--vg-surface); color: var(--vg-text); }
 .vgn-button-line:hover { background: var(--vg-surface-soft); }
-.vgn-nav-actions .vgn-button { min-height: 40px; padding-inline: 15px; font-size: 14px; }
 .vgn-text-action { justify-self: start; color: var(--vg-text); }
 .vgn-text-action:hover { text-decoration: underline; text-underline-offset: 4px; }
 
