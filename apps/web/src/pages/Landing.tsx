@@ -113,7 +113,7 @@ export function Landing() {
         <div className="vgn-shell">
           <article className="vgn-shot">
             <div><h2>Four live cameras on one screen.</h2><p>Pick from public traffic cameras. All four are analysed side by side, and any one opens full screen.</p></div>
-            <img src="/imagery/screen-live-monitoring.webp" width="1600" height="1226" loading="lazy" alt="Live monitoring page with four traffic cameras and a labelled box on each vehicle"/>
+            <img src="/imagery/screen-live-monitoring.webp" width="1600" height="1209" loading="lazy" alt="Live monitoring page with four traffic cameras and a labelled box on each vehicle"/>
           </article>
           <article className="vgn-shot">
             <div><h2>One video, up close.</h2><p>Upload a recording and see every vehicle listed beside it. Seek, slow it down, and carry on where you left off.</p></div>
