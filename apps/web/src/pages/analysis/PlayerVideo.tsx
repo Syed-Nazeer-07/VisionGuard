@@ -3,6 +3,7 @@ import { localAnalysisStorage } from '../../services/localAnalysisStorage';
 import { activityLedger } from '../../services/activityLedger';
 import type { AnalysisRefs } from './useAnalysisRefs';
 import type { AnalysisState } from './useAnalysisState';
+import { ModelStatus } from '../../components/analysis/ModelStatus';
 
 /** The video and overlay canvas, or the empty player. */
 export function PlayerVideo({
@@ -24,6 +25,7 @@ export function PlayerVideo({
     setInspection, setVehicles, setPerformanceStats, url, readyVideo, setReadyVideo, setDuration, setPlaying,
     setReviewRate, detector, modelProgress, modelCacheHit, usingCpuFallback, setVisibleCount,
     cloudPlaybackActive, setError } = state;
+  const loadingModel = detector === 'downloading' || detector === 'initializing';
 
   return (<>
           {url ? (
@@ -116,11 +118,9 @@ export function PlayerVideo({
                 }}
               />
               <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />
-              {(inspecting || detector === 'downloading' || detector === 'initializing' || streamHealth === 'buffering') &&
-                <progress className="vg-inference-loading" aria-label={inspecting ? 'Scanning frame' : streamHealth === 'buffering' ? 'Buffering' :
-                  detector === 'downloading' ? 'Loading vehicle detector' : usingCpuFallback ? 'Starting CPU detector' :
-                    modelCacheHit ? 'Starting cached detector' : 'Starting detector'}
-                  value={detector === 'downloading' && modelProgress?.totalBytes ? modelProgress.receivedBytes / modelProgress.totalBytes : undefined}/>}
+              {loadingModel ? <ModelStatus stage={detector} progress={modelProgress} cached={modelCacheHit} cpu={usingCpuFallback}/>
+                : (inspecting || streamHealth === 'buffering') &&
+                  <progress className="vg-inference-loading" aria-label={inspecting ? 'Scanning frame' : 'Buffering'}/>}
             </>
           ) : (
             <div className="vg-player-welcome">
