@@ -157,8 +157,8 @@ try {
     await page.getByRole('checkbox',{name:'Keep sharing on other pages'}).check();
     await page.getByRole('button',{name:'Open navigation'}).click();
     await page.getByRole('link',{name:'Overview',exact:true}).click();
-    await page.getByRole('button',{name:'Stop',exact:true}).click();
-    await page.getByRole('button',{name:'Stop',exact:true}).waitFor({state:'hidden'});
+    await page.getByRole('button',{name:'Stop tab sharing',exact:true}).click();
+    await page.getByRole('button',{name:'Stop tab sharing',exact:true}).waitFor({state:'hidden'});
     await capturePage.close();
     await page.getByRole('button',{name:'Open navigation'}).click();
     await page.getByRole('link',{name:'Live analysis',exact:true}).click();

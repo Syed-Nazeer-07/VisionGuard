@@ -133,6 +133,15 @@ describe('feed tracker', () => {
     expect(tracker.boxesAt(.7).map(box => box.className)).toEqual(['car']);
   });
 
+  it('does not take a passing car and then a sign for one thing that moved', () => {
+    const tracker = new FeedTracker();
+    tracker.update([car(330, 51, .5, 24, 19)], 0, 480, 270);
+    for (let i = 1; i < 20; i++) {
+      tracker.update([car(297, 66, .5, 15, 18)], i * .07, 480, 270);
+      expect(tracker.boxesAt(i * .07)).toHaveLength(0);
+    }
+  });
+
   it('boxes a standing vehicle that only close-ups show, and keeps the box between them', () => {
     const tracker = new FeedTracker();
     for (let i = 0; i < 40; i++) {

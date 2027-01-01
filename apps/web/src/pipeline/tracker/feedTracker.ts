@@ -509,12 +509,18 @@ export class FeedTracker {
     // A road sign taken for a car scores faintly most of the time, also close
     // up. A real vehicle that stands still looks clear at least when close up.
     // In some light a sign scores like a car all day, but is taller than wide.
-    const upright = family(box.classId) === 'four' && track.keys.filter(k => k.w < .9 * k.h).length * 2 > track.keys.length;
+    const narrow = (k: Rect) => k.w < .9 * k.h;
+    const upright = family(box.classId) === 'four' && (narrow(box) || track.keys.filter(narrow).length * 2 > track.keys.length);
     const steady = !faintHeavy && !upright && (
       (track.clear >= 2 && track.clear === track.looks) || (track.clear >= 3 && track.clear * 3 >= track.looks) ||
       (track.closeClear >= (track.looks ? 3 : 2) && track.closeClear * 2 > track.closeLooks));
+    // A car seen once beside a sign, and then the sign, looks like one thing that
+    // moved. What is upright has to keep on moving, from one sighting to the next.
+    const before = track.keys[track.keys.length - 2], size = Math.sqrt(now.w * now.h);
+    const was = Math.hypot(before.x - first.x, before.y - first.y), is = Math.hypot(key.x - first.x, key.y - first.y);
+    const travels = moved && (!upright || (was > .15 * size && is > was + .05 * size));
     track.confirmed ||= box.prob >= .65 ||
-      (track.strong ? track.hits >= 2 && (moved || steady) : track.hits >= 3 && moved);
+      (track.strong ? track.hits >= 2 && (travels || steady) : track.hits >= 3 && travels);
     track.confidence = box.prob;
     this.vote(track, box);
     this.measureSpeed(track, time);
