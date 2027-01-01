@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import worker, { modelResponse, MODEL_ROUTE, MODEL_UPSTREAM } from './index.mjs';
 
 const address = 'https://visionguard.example.workers.dev' + MODEL_ROUTE;
@@ -58,4 +59,9 @@ test('serves the small model from its own fixed destination', async () => {
     async uri => { captured = uri; return new Response(null, { status: 200 }); });
   assert.equal(result.status, 200);
   assert.ok(captured.endsWith('/visionguard-yolo11s/resolve/main/yolo11n.onnx'));
+});
+test('browsers check built files again, so an HTML answer for a missing one is never kept', () => {
+  const headers = readFileSync(new URL('../apps/web/public/_headers', import.meta.url), 'utf8');
+  assert.match(headers, /^\/assets\/\*\r?\n  Cache-Control: no-cache\r?$/m);
+  assert.doesNotMatch(headers, /^ .*immutable/m);
 });
