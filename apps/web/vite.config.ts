@@ -75,6 +75,18 @@ export default defineConfig({
     exclude: ['onnxruntime-web', 'onnxruntime-web/webgpu', 'onnxruntime-web/wasm'],
   },
   worker: { format: 'es' },
+  build: {
+    rolldownOptions: {
+      output: {
+        // A dot before the hash: browsers may still hold a broken answer, kept
+        // for a year, under the older names with a dash.
+        entryFileNames: 'assets/[name].[hash].js',
+        chunkFileNames: 'assets/[name].[hash].js',
+        assetFileNames: file => file.names.some(name => name.endsWith('.css'))
+          ? 'assets/[name].[hash][extname]' : 'assets/[name]-[hash][extname]',
+      },
+    },
+  },
   server: {
     host: '0.0.0.0',
     port: 3000,
