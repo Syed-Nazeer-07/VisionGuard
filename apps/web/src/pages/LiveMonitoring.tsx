@@ -4,8 +4,9 @@ import { MONITOR_SOURCES, availableMonitorSources, IOWA_CATALOG, IOWA_TERMS } fr
 import { visibleSummary } from '../monitoring/motion';
 import { FullscreenFeed } from '../monitoring/FullscreenFeed';
 import { MonitorFeed, type FeedElements, type FeedEvent, type FeedStatus } from '../monitoring/MonitorFeed';
-import { freshMonitorFrame, MIN_SAMPLE_INTERVAL_MS, nextMonitorFeeds, STALL_MS } from '../monitoring/schedule';
+import { CLOSE_UP_EVERY, freshMonitorFrame, MIN_SAMPLE_INTERVAL_MS, nextCloseUps, nextMonitorFeeds, STALL_MS } from '../monitoring/schedule';
 import { drawPair, PAIR_SIZE, pairPlace, takeHalf, type Place } from '../monitoring/pairFrame';
+import { closeUpPlace, closeUpRegions, nextRegion, takeCloseUp, type Region } from '../monitoring/closeUp';
 import { keepPicture, lastPicture } from '../monitoring/lastPicture';
 import { abruptSceneChange, takeGrayFrame, type GrayFrame } from '../pipeline/tracker/opticalTracking';
 import { FeedTracker } from '../pipeline/tracker/feedTracker';
@@ -30,14 +31,17 @@ type Slot = {
   /** Media time of the last result, and the usual time between two. */
   resultMedia: number; interval: number; failed: boolean; consecutiveErrors: number;
   tracker: FeedTracker; view: DelayedView;
+  /** When each part of the picture last had a close-up, in turns, and when the camera did. */
+  closeUps: number[]; closeUpTurn: number; closeUpAt: number;
 };
-/** One camera's share of a detector pass. `place` is where it lies in a shared one. */
-type Part = { slot: number; generation: number; mediaTime: number; width: number; height: number; place?: Place };
+/** One camera's share of a detector pass. `place` is where it lies in a shared
+ * one; `region` is the part of the camera's picture that a close-up shows. */
+type Part = { slot: number; generation: number; mediaTime: number; width: number; height: number; place?: Place; region?: Region };
 type Pending = { id: number; at: number; detail: boolean; parts: Part[] };
 const makeSlots = (): Slot[] => MONITOR_SOURCES.map(() => ({
   anchors: new Map(), elements: null, generation: 0, status: 'idle', mediaTime: -1, frameAt: 0, pictureKeptAt: -Infinity,
   lastSubmitted: -Infinity, submittedMedia: -1, resultMedia: -1, interval: 0, failed: false, consecutiveErrors: 0,
-  tracker: new FeedTracker(), view: new DelayedView()
+  tracker: new FeedTracker(), view: new DelayedView(), closeUps: [], closeUpTurn: 0, closeUpAt: -Infinity
 }));
 const makeTiles = (): TileState[] => MONITOR_SOURCES.map(() => ({ status: 'idle' }));
 const clearCanvas = (canvas?: HTMLCanvasElement | null) => {
@@ -225,7 +229,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
   useEffect(() => {
     if (!running) { setEngineError(''); return; }
     let disposed = false, ready = false, worker: Worker | null = null;
-    let pending: Pending | null = null, captureBusy = false, capturedStarted = 0, turn = 0, closeTurn = 0;
+    let pending: Pending | null = null, captureBusy = false, capturedStarted = 0, turn = 0, passes = 0;
     const pairCanvas = document.createElement('canvas');
     let startupAt = performance.now(), initSent = false, gpu = false, primaryModelMs = Infinity;
     function failEngine(message: string) {
@@ -280,6 +284,13 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
         }
         slot.consecutiveErrors = 0;
         const found = event.candidates ?? event.detections ?? [];
+        slot.sample = { tracks: [], classes: {}, stopped: 0, ...slot.sample, at: request.at };
+        updateTile(part.slot, { aiError: undefined });
+        if (part.region && part.place) {
+          slot.tracker.update(takeCloseUp(found, part.place, part.region, part.width, part.height),
+            part.mediaTime, part.width, part.height, true);
+          continue;
+        }
         slot.tracker.update(part.place ? takeHalf(found, part.place, part.width, part.height) : found,
           part.mediaTime, part.width, part.height);
         const interval = slot.resultMedia >= 0 ? Math.min(2, part.mediaTime - slot.resultMedia) : 0;
@@ -290,8 +301,6 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
         const { delay, ahead } = pace(slot.mediaTime - part.mediaTime, slot.interval);
         slot.view.aim(delay);
         slot.tracker.ahead = ahead;
-        slot.sample = { tracks: [], classes: {}, stopped: 0, ...slot.sample, at: request.at };
-        updateTile(part.slot, { aiError: undefined });
       }
       // Avoid waiting another full polling interval when GPU work has finished.
       queueMicrotask(() => void tick());
@@ -325,30 +334,38 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
       const focus = focusRef.current;
       let feeds = nextMonitorFeeds(eligible, slots.current.map(slot => slot.lastSubmitted), focus, turn++);
       if (!feeds.length) return;
-      // On a fast device each camera in turn also gets a closer look for small vehicles.
-      const quick = gpu && primaryModelMs <= 85;
-      let detail = gpu && feeds.length === 1 && feeds[0] === focus && primaryModelMs <= 130 && turn % 2 === 0;
-      if (quick && focus === null && turn % 4 === 0) {
-        const index = closeTurn++ % slots.current.length;
-        if (eligible[index]) { feeds = [index]; detail = true; }
-      }
-      const request: Pending = { id: ++sequence.current, at: now, detail, parts: feeds.map((i, half) => {
-        const slot = slots.current[i], video = slot.elements!.video;
+      // When the device has time, some passes look closer at where small or
+      // hidden vehicles may be: in the grid at two cameras, full screen at one.
+      const quick = gpu && primaryModelMs <= 130;
+      const closeUp = quick && focus === null && passes % CLOSE_UP_EVERY === CLOSE_UP_EVERY - 1;
+      const detail = quick && feeds.length === 1 && feeds[0] === focus && turn % 2 === 0;
+      if (closeUp) feeds = nextCloseUps(eligible, slots.current.map(slot => slot.closeUpAt));
+      passes++;
+      const request: Pending = { id: ++sequence.current, at: now, detail, parts: feeds.map((i, n) => {
+        const slot = slots.current[i], video = slot.elements!.video, half = n as 0 | 1;
         const width = video.videoWidth, height = video.videoHeight;
-        return { slot: i, generation: slot.generation, mediaTime: slot.view.latest()!.time, width, height,
-          place: feeds.length > 1 ? pairPlace(width, height, half as 0 | 1) : undefined };
+        const part: Part = { slot: i, generation: slot.generation, mediaTime: slot.view.latest()!.time, width, height };
+        if (!closeUp) return { ...part, place: feeds.length > 1 ? pairPlace(width, height, half) : undefined };
+        const regions = closeUpRegions(width, height);
+        const next = nextRegion(regions, slot.tracker.doubts(), slot.closeUps, slot.closeUpTurn);
+        slot.closeUps[next] = slot.closeUpTurn++;
+        slot.closeUpAt = now;
+        return { ...part, region: regions[next], place: closeUpPlace(regions[next], half) };
       }) };
       const pictures = feeds.map(i => slots.current[i].view.latest()!.canvas);
       for (const part of request.parts) {
-        slots.current[part.slot].lastSubmitted = now;
+        if (!part.region) slots.current[part.slot].lastSubmitted = now;
         slots.current[part.slot].submittedMedia = part.mediaTime;
       }
       captureBusy = true;
       capturedStarted = now;
       let bitmap: ImageBitmap | null = null;
       try {
-        const shared = request.parts.length > 1;
-        if (shared) drawPair(pairCanvas, pictures, request.parts.map(part => part.place!));
+        const shared = closeUp || request.parts.length > 1;
+        if (shared) drawPair(pairCanvas, pictures, request.parts.map(part => part.place!), request.parts.map(({ region, width }, i) => {
+          const scale = pictures[i].width / width;
+          return region && { x: region.x * scale, y: region.y * scale, w: region.w * scale, h: region.h * scale };
+        }));
         bitmap = await createImageBitmap(shared ? pairCanvas : pictures[0]);
         if (disposed || !worker) return;
         pending = request;

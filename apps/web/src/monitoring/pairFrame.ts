@@ -17,7 +17,8 @@ export function pairPlace(width: number, height: number, half: 0 | 1): Place {
   return { w, h, scale, x: Math.round((PAIR_SIZE - w) / 2), y: half * (HALF + GAP) + Math.round((HALF - h) / 2) };
 }
 
-export function drawPair(canvas: HTMLCanvasElement, sources: readonly HTMLCanvasElement[], places: readonly Place[]) {
+export function drawPair(canvas: HTMLCanvasElement, sources: readonly HTMLCanvasElement[], places: readonly Place[],
+  parts: readonly ({ x: number; y: number; w: number; h: number } | undefined)[] = []) {
   if (canvas.width !== PAIR_SIZE) canvas.width = PAIR_SIZE;
   if (canvas.height !== PAIR_SIZE) canvas.height = PAIR_SIZE;
   const context = canvas.getContext('2d', { alpha: false });
@@ -25,7 +26,11 @@ export function drawPair(canvas: HTMLCanvasElement, sources: readonly HTMLCanvas
   context.fillStyle = 'rgb(114,114,114)';
   context.fillRect(0, 0, PAIR_SIZE, PAIR_SIZE);
   context.imageSmoothingQuality = 'high';
-  sources.forEach((source, i) => context.drawImage(source, places[i].x, places[i].y, places[i].w, places[i].h));
+  sources.forEach((source, i) => {
+    const part = parts[i], { x, y, w, h } = places[i];
+    if (part) context.drawImage(source, part.x, part.y, part.w, part.h, x, y, w, h);
+    else context.drawImage(source, x, y, w, h);
+  });
 }
 
 /** The detections of one camera, in that camera's own pixels. */

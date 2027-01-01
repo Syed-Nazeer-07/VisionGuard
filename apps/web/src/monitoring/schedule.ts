@@ -17,3 +17,10 @@ export function nextMonitorFeeds(eligible: readonly boolean[], submitted: readon
   if (!waiting.length) return focus !== null && eligible[focus] ? [focus] : [];
   return waiting.sort((a, b) => submitted[a] - submitted[b] || a - b).slice(0, 2).sort((a, b) => a - b);
 }
+
+/** One pass in this many is a close-up of parts of two cameras. */
+export const CLOSE_UP_EVERY = 4;
+/** The two cameras that have waited longest for a close-up. */
+export function nextCloseUps(eligible: readonly boolean[], lookedAt: readonly number[]): number[] {
+  return eligible.flatMap((on, i) => on ? [i] : []).sort((a, b) => lookedAt[a] - lookedAt[b] || a - b).slice(0, 2);
+}

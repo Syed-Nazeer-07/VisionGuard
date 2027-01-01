@@ -96,6 +96,94 @@ describe('feed tracker', () => {
     expect(parked.boxesAt(.4)).toHaveLength(1);
   });
 
+  it('goes on ignoring a sign that is clear now and then, in the whole picture or close up', () => {
+    const tracker = new FeedTracker();
+    for (let i = 0; i < 60; i++) {
+      const closeUp = i % 4 === 3;
+      tracker.update([car(300, 160, (closeUp ? i % 16 === 3 : i % 5 === 2) ? .5 : .3)], i * .15, 1280, 720, closeUp);
+      expect(tracker.boxesAt(i * .15)).toHaveLength(0);
+    }
+  });
+
+  it('does not take one stretched sighting of a sign for a vehicle coming closer', () => {
+    const tracker = new FeedTracker();
+    // A car passing behind the sign makes its box much taller for a moment.
+    const sign = (time: number, prob: number, h = 17, y = 65) => tracker.update([car(296, y, prob, 16, h)], time, 480, 270);
+    [.3, .33, .31, .5, .32, .3].forEach((prob, i) => sign(i * .2, prob));
+    for (let time = 1.1; time < 2.35; time += .1) tracker.update([], time, 480, 270);
+    sign(2.4, .5);
+    sign(2.5, .3, 25, 62);
+    expect(tracker.boxesAt(2.5)).toHaveLength(0);
+  });
+
+  it('ignores an upright sign that scores like a parked car, until such a shape moves', () => {
+    const tracker = new FeedTracker();
+    const upright = (x: number, i: number) => tracker.update([car(x, 65, .55, 15, 19)], i * .2, 480, 270);
+    for (let i = 0; i < 50; i++) { upright(296, i); expect(tracker.boxesAt(i * .2)).toHaveLength(0); }
+    for (let i = 50; i < 56; i++) upright(296 + (i - 49) * 3, i);
+    expect(tracker.boxesAt(11)).toHaveLength(1);
+  });
+
+  it('does not turn a small car into the lorry that comes up behind it', () => {
+    const tracker = new FeedTracker();
+    for (let i = 0; i < 10; i++) tracker.update([car(570 - i, 320, .6, 18, 12)], i * .1, 960, 540);
+    for (let i = 10; i < 20; i++) tracker.update([{ ...car(566 - i, 314, .7, 28, 25), classId: 7, className: 'truck' }], i * .1, 960, 540);
+    const truck = tracker.boxesAt(1.9).find(box => box.className === 'truck');
+    expect(truck?.id).toBe(2);
+    expect(tracker.boxesAt(.7).map(box => box.className)).toEqual(['car']);
+  });
+
+  it('boxes a standing vehicle that only close-ups show, and keeps the box between them', () => {
+    const tracker = new FeedTracker();
+    for (let i = 0; i < 40; i++) {
+      const time = i * .2;
+      tracker.update(i === 0 || i === 3 || i % 10 === 0 ? [car(300, 60, .55, 40, 20)] : [], time, 1280, 720, i < 4 || i % 10 === 0);
+      if (i >= 3) expect(tracker.boxesAt(time), String(i)).toHaveLength(1);
+    }
+  });
+
+  it('asks for a quick second look at a vehicle that only a close-up has found', () => {
+    const tracker = new FeedTracker();
+    tracker.update([car(300, 60, .55, 40, 20)], 1, 1280, 720, true);
+    expect(tracker.doubts()).toMatchObject([{ x: 300, y: 60, urgent: true }]);
+    tracker.update([car(300, 60, .55, 40, 20)], 1.5, 1280, 720, true);
+    expect(tracker.doubts()).toHaveLength(0);
+    // Missing from the whole picture, it is due again before its box goes.
+    for (let time = 1.7; time < 3.3; time += .2) tracker.update([], time, 1280, 720);
+    expect(tracker.doubts()).toMatchObject([{ urgent: true }]);
+    expect(tracker.boxesAt(3.1)).toHaveLength(1);
+  });
+
+  it('does not count a vehicle as missed when a close-up looked elsewhere', () => {
+    const plain = new FeedTracker(), mixed = new FeedTracker();
+    for (let i = 0; i < 12; i++) {
+      plain.update([car(100 + i * 20)], i * .2, 1280, 720);
+      mixed.update([car(100 + i * 20)], i * .2, 1280, 720);
+      mixed.update([], i * .2 + .1, 1280, 720, true);
+    }
+    expect(mixed.boxesAt(1.7)).toEqual(plain.boxesAt(1.7));
+  });
+
+  it('keeps both of two queued cars when one reads as a truck for a moment', () => {
+    const tracker = new FeedTracker();
+    for (let i = 0; i < 15; i++) {
+      const read = (box: ReturnType<typeof car>, asTruck: boolean) => asTruck ? { ...box, classId: 7, className: 'truck' } : box;
+      tracker.update([read(car(300, 200, .6, 60, 56), i === 6), read(car(308, 188, .6, 60, 58), i === 7)], i * .2, 1280, 720);
+    }
+    expect(tracker.boxesAt(2.8).map(box => box.id).sort()).toEqual([1, 2]);
+  });
+
+  it('does not let a tracked car take over the faint car beside it', () => {
+    const tracker = new FeedTracker();
+    for (let i = 0; i < 20; i++) {
+      // The far car drops out now and then; the one in front stays faint.
+      tracker.update([...(i % 5 === 4 ? [] : [car(300, 160, .6, 50, 44)]), car(276, 184, i % 2 ? .3 : .24, 56, 54)], i * .2, 1280, 720);
+    }
+    const far = tracker.boxesAt(3.6).find(box => box.id === 1);
+    expect(far?.x).toBeCloseTo(300, -1);
+    expect(far?.y).toBeCloseTo(160, -1);
+  });
+
   const truck = (x: number, y: number, w: number, h: number, prob = .8) =>
     ({ x, y, w, h, prob, classId: 7, className: 'truck' });
   // Measured from a tanker seen at an angle: the whole vehicle, and its cab.

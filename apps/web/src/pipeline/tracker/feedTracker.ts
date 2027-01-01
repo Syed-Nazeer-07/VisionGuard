@@ -35,8 +35,12 @@ type Track = {
   confirmed: boolean;
   /** Seen at least once above the normal threshold. */
   strong: boolean;
-  /** How many sightings were above the normal threshold. */
+  /** Sightings in the whole picture and in close-ups, and how many of each
+   * were above the normal threshold. */
+  looks: number;
   clear: number;
+  closeLooks: number;
+  closeClear: number;
   /** A lorry or a bus. */
   heavy: boolean;
   confidence: number;
@@ -64,6 +68,8 @@ const HISTORY_SEC = 4;
 const WEAK_START = .28;
 // A sighting waits this long for a second one; detail passes alternate sides.
 const PENDING_SEC = 1.5;
+// A standing vehicle found only in close-ups is looked at again after this long.
+const RELOOK_SEC = 1.6;
 // Signs and sheds score faintly as a lorry or bus, and never move.
 const CLEAR_HEAVY = .55;
 // A large vehicle is called a truck unless it has clearly looked like a bus.
@@ -75,6 +81,12 @@ function iou(a: Rect, b: Rect) {
   const h = Math.min(a.y + a.h / 2, b.y + b.h / 2) - Math.max(a.y - a.h / 2, b.y - b.h / 2);
   if (w <= 0 || h <= 0) return 0;
   return w * h / (a.w * a.h + b.w * b.h - w * h);
+}
+
+function look(track: Track, box: BoundingBox, closeUp: boolean) {
+  const clear = isPrimaryVehicle(box) ? 1 : 0;
+  if (closeUp) { track.closeLooks += 1; track.closeClear += clear; }
+  else { track.looks += 1; track.clear += clear; }
 }
 
 const isHeavy = (classId: number) => classId === 5 || classId === 7;
@@ -89,6 +101,9 @@ function covered(a: Rect, b: Rect) {
   const h = Math.min(a.y + a.h / 2, b.y + b.h / 2) - Math.max(a.y - a.h / 2, b.y - b.h / 2);
   return w <= 0 || h <= 0 ? 0 : w * h / Math.max(1, Math.min(a.w * a.h, b.w * b.h));
 }
+
+/** A vehicle worth a closer look. */
+export type Doubt = Rect & { urgent: boolean };
 
 type Drawn = { box: LiveTrack; track: Track; /** Seconds since the last sighting, if past it. */ guessed: number };
 
@@ -145,6 +160,9 @@ function typeOf(track: Track) {
   return !isLarge ? 'car' : bus > 1.6 * truck && track.bestBus >= CLEAR_BUS ? 'bus' : 'truck';
 }
 
+/** A single stray reading as a truck does not make two queued cars one lorry. */
+const isLarge = (track: Track) => track.heavy && typeOf(track) !== 'car';
+
 /** Height of a car whose wheels are at a given line of the picture. */
 class CarHeights {
   private n = 0; private y = 0; private h = 0; private yy = 0; private yh = 0;
@@ -198,6 +216,8 @@ export class FeedTracker {
   /** Vehicles that have left. A delayed picture can still need them. */
   private gone: Track[] = [];
   private lastTime = -Infinity;
+  /** When the whole picture was last looked at, and the usual time between two such looks. */
+  private lastWhole = -Infinity;
   private interval = .2;
   /** Set only where the road has been measured; without it there is no speed. */
   road: Road | null = null;
@@ -212,23 +232,31 @@ export class FeedTracker {
   reset() {
     this.tracks = [];
     this.gone = [];
-    this.lastTime = -Infinity;
+    this.lastTime = this.lastWhole = -Infinity;
     this.interval = .2;
     this.cars = new CarHeights();
   }
 
   startIdsAt(id: number) { this.nextId = Math.max(1, Math.floor(id)); }
 
+  /** Standing, as measured or, for a vehicle only close-ups have found, because
+   * they found it in the same place: the whole picture cannot show its motion. */
+  private stands(track: Track) {
+    if (track.moving !== null || track.looks || track.keys.length < 2) return track.moving === false;
+    const first = track.keys[0], last = track.keys[track.keys.length - 1];
+    return Math.hypot(last.x - first.x, last.y - first.y) < .2 * Math.min(last.w, last.h);
+  }
+
   /** How long an unseen vehicle can still be recognised as the same one. */
   private coast(track: Track) {
-    if (track.moving === false) return 5;
+    if (this.stands(track)) return 5;
     return Math.max(track.hits >= 4 ? 1.6 : .8, Math.min(5, this.interval * 2.6));
   }
 
   /** How long an unseen vehicle stays boxed. One that stands still is still there;
    * one that moves is carried on along its path, for longer the better that is known. */
   private hold(track: Track) {
-    if (track.moving === false) return 3;
+    if (this.stands(track)) return 3;
     return track.hits >= 6 && track.seen - track.born >= .8 ? .9 : track.hits >= 3 ? .5 : .3;
   }
 
@@ -317,14 +345,29 @@ export class FeedTracker {
     }
   }
 
-  update(detections: readonly BoundingBox[], time: number, width: number, height: number): void {
+  /** Vehicles that a closer look could settle: not yet shown, or shown and since
+   * missed. Urgent ones are lost without it: only close-ups have found them. */
+  doubts(): Doubt[] {
+    return this.tracks.flatMap(track => {
+      const unseen = this.lastTime - track.seen;
+      if (track.confirmed && unseen <= .4) return [];
+      const { x, y, w, h } = track.keys[track.keys.length - 1];
+      return [{ x, y, w, h, urgent: track.confirmed ? unseen > RELOOK_SEC : !track.looks && track.closeLooks < 4 }];
+    });
+  }
+
+  /** `partial` is a close-up: vehicles missing from it may lie outside it. */
+  update(detections: readonly BoundingBox[], time: number, width: number, height: number, partial = false): void {
     if (!Number.isFinite(time)) return;
     // A seek or a looped clip: the old vehicles are not on screen any more.
     if (time < this.lastTime - .5 || width !== this.width || height !== this.height) this.reset();
     if (time <= this.lastTime) return;
-    if (Number.isFinite(this.lastTime)) this.interval += (Math.min(3, time - this.lastTime) - this.interval) * .3;
-    const previous = this.lastTime;
+    const previous = this.lastWhole;
     this.lastTime = time;
+    if (!partial) {
+      if (Number.isFinite(previous)) this.interval += (Math.min(3, time - previous) - this.interval) * .3;
+      this.lastWhole = time;
+    }
     this.width = width;
     this.height = height;
 
@@ -337,12 +380,11 @@ export class FeedTracker {
     for (const primary of [true, false]) {
       const pairs: { score: number; t: number; d: number }[] = [];
       this.tracks.forEach((track, t) => {
-        if (usedTracks.has(t) || (!primary && !track.confirmed && track.strong)) return;
+        if (usedTracks.has(t)) return;
         const p = predicted[t];
         const trackFamily = track.votes.motorcycle || track.votes.bicycle ? 'two' : 'four';
         boxes.forEach((box, d) => {
           if (usedBoxes.has(d) || isPrimaryVehicle(box) !== primary || family(box.classId) !== trackFamily) return;
-          if (!track.confirmed && !primary && box.prob < WEAK_START) return;
           const overlap = iou(p, box);
           const reach = Math.max(8, (Math.hypot(p.w, p.h) + Math.hypot(box.w, box.h)) / 2);
           const distance = Math.hypot(box.x - p.x, box.y - p.y) / reach;
@@ -355,6 +397,8 @@ export class FeedTracker {
           const atEdge = box.x - box.w / 2 < 3 || box.y - box.h / 2 < 3 ||
             box.x + box.w / 2 > width - 3 || box.y + box.h / 2 > height - 3;
           if (!atEdge && overlap < .3 && (area > 3.5 || area < 1 / 3.5)) return;
+          // A lorry coming up behind a small car does not become that car.
+          if (!atEdge && track.hits >= 4 && isHeavy(box.classId) && !isLarge(track) && box.h > 1.6 * p.h) return;
           pairs.push({ score: overlap * 2 + Math.max(0, limit - distance), t, d });
         });
       });
@@ -362,7 +406,7 @@ export class FeedTracker {
         if (usedTracks.has(pair.t) || usedBoxes.has(pair.d)) continue;
         usedTracks.add(pair.t);
         usedBoxes.add(pair.d);
-        this.correct(this.tracks[pair.t], boxes[pair.d], time);
+        this.correct(this.tracks[pair.t], boxes[pair.d], time, partial);
       }
     }
 
@@ -370,15 +414,16 @@ export class FeedTracker {
       if (usedBoxes.has(d) || !(isPrimaryVehicle(box) || box.prob >= WEAK_START)) return;
       // A second box on top of a tracked vehicle is the same vehicle.
       if (this.tracks.some((track, t) => usedTracks.has(t) && (iou(predicted[t], box) > .6 ||
-          (isHeavy(box.classId) && track.heavy && covered(predicted[t], box) >= SAME_VEHICLE)))) return;
+          (isHeavy(box.classId) && isLarge(track) && covered(predicted[t], box) >= SAME_VEHICLE)))) return;
       const track: Track = {
         id: this.nextId++, keys: [this.measured(null, box, time)],
         born: time, seen: time, vx: 0, vy: 0, hits: 1, confirmed: box.prob >= .65, strong: isPrimaryVehicle(box),
-        clear: isPrimaryVehicle(box) ? 1 : 0,
+        looks: 0, clear: 0, closeLooks: 0, closeClear: 0,
         heavy: isHeavy(box.classId),
         confidence: box.prob, best: box.prob, bestBus: 0, votes: {}, tall: 0, tallWeight: 0, name: 'car', renameAt: Infinity,
         estimate: null, speed: null, moving: null, speedAt: -Infinity, shown: null
       };
+      look(track, box, partial);
       this.vote(track, box);
       this.tracks.push(track);
     });
@@ -386,9 +431,9 @@ export class FeedTracker {
     // Two tracks on one long vehicle: the older identity stays.
     const repeats = new Set<Track>();
     for (const older of this.tracks) {
-      if (!older.heavy || repeats.has(older)) continue;
+      if (!isLarge(older) || repeats.has(older)) continue;
       for (const younger of this.tracks) {
-        if (younger.id <= older.id || !younger.heavy || (older.seen !== time && younger.seen !== time)) continue;
+        if (younger.id <= older.id || !isLarge(younger) || (older.seen !== time && younger.seen !== time)) continue;
         if (covered(this.predict(older, time), this.predict(younger, time)) >= SAME_VEHICLE) repeats.add(younger);
       }
     }
@@ -439,14 +484,16 @@ export class FeedTracker {
     else if (this.lastTime >= track.renameAt) { track.name = name; track.renameAt = Infinity; }
   }
 
-  private correct(track: Track, box: BoundingBox, time: number) {
+  private correct(track: Track, box: BoundingBox, time: number, partial: boolean) {
     const key = this.measured(track, box, time);
     // The first whole view tells how large the vehicle was while it came in.
     if (!key.cut && track.keys.every(other => other.cut)) track.keys = track.keys.map(other => complete(other, key));
     track.keys.push(key);
     this.weigh(track);
     track.seen = time;
-    track.hits += 1;
+    // The faintest sightings keep a hidden track in its place, but do not count for it.
+    if (track.confirmed || box.prob >= WEAK_START) track.hits += 1;
+    look(track, box, partial);
     const now = this.fit(track, time);
     track.vx = now.vx;
     track.vy = now.vy;
@@ -457,11 +504,15 @@ export class FeedTracker {
     // A car that reads as half a truck is not one of them.
     const faintHeavy = track.heavy && track.best < CLEAR_HEAVY && typeOf(track) !== 'car';
     const moved = Math.hypot(now.x - first.x, now.y - first.y) > .4 * Math.sqrt(now.w * now.h) ||
-      (!faintHeavy && now.w * now.h > first.w * first.h * 1.35);
-    if (isPrimaryVehicle(box)) track.clear += 1;
-    // A road sign the detector takes for a car now and then scores faintly in
-    // between. Something that has not moved and does that needs a third clear look.
-    const steady = !faintHeavy && (track.clear === track.hits || track.clear >= 3);
+      // Coming closer, a vehicle grows both ways. One odd sighting stretches one side.
+      (!faintHeavy && Math.min(now.w / first.w, now.h / first.h) > 1.16);
+    // A road sign taken for a car scores faintly most of the time, also close
+    // up. A real vehicle that stands still looks clear at least when close up.
+    // In some light a sign scores like a car all day, but is taller than wide.
+    const upright = family(box.classId) === 'four' && track.keys.filter(k => k.w < .9 * k.h).length * 2 > track.keys.length;
+    const steady = !faintHeavy && !upright && (
+      (track.clear >= 2 && track.clear === track.looks) || (track.clear >= 3 && track.clear * 3 >= track.looks) ||
+      (track.closeClear >= (track.looks ? 3 : 2) && track.closeClear * 2 > track.closeLooks));
     track.confirmed ||= box.prob >= .65 ||
       (track.strong ? track.hits >= 2 && (moved || steady) : track.hits >= 3 && moved);
     track.confidence = box.prob;

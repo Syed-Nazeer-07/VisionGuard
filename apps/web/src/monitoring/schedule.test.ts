@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextMonitorFeeds, freshMonitorFrame, FRAME_MAX_AGE_MS } from './schedule';
+import { nextCloseUps, nextMonitorFeeds, freshMonitorFrame, FRAME_MAX_AGE_MS } from './schedule';
 import { MONITOR_SOURCES, MONITOR_CATALOG, availableMonitorSources } from './sources';
 
 const ALL = [true, true, true, true];
@@ -50,5 +50,13 @@ describe('monitor scheduling and source selection', () => {
   it('never offers another active camera as a replacement', () => {
     expect(availableMonitorSources(MONITOR_SOURCES, 0).map(s=>s.id)).not.toContain(MONITOR_SOURCES[1].id);
     expect(availableMonitorSources(MONITOR_SOURCES, 0).map(s=>s.id)).toContain(MONITOR_SOURCES[0].id);
+  });
+});
+
+describe('close-up turns', () => {
+  it('takes the two cameras that have waited longest and skips those that are off', () => {
+    expect(nextCloseUps(ALL, [5, 1, 9, 3])).toEqual([1, 3]);
+    expect(nextCloseUps([true, false, true, true], [5, 1, 9, 3])).toEqual([3, 0]);
+    expect(nextCloseUps([false, false, false, false], [0, 0, 0, 0])).toEqual([]);
   });
 });

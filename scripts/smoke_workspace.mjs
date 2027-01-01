@@ -1,20 +1,35 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Run against Vite configured with the synthetic Supabase URL in the QA guide.
-const base = process.env.VISIONGUARD_SMOKE_URL || 'http://localhost:3002';
-assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(base).hostname),
-  'The workspace browser fixture requires a local Vite server.');
+const started = process.cwd();
+
+// A walk through the signed-in app in a real browser, against a made-up account
+// and database. Starts its own Vite server; stop any other one first.
+//   npm i --prefix <folder outside the repository> playwright-core
+//   VISIONGUARD_PLAYWRIGHT_MODULE=file:///<folder>/node_modules/playwright-core/index.mjs \
+//     VISIONGUARD_SMOKE_MODEL=apps/web/public/models/yolo11s.onnx node scripts/smoke_workspace.mjs
+// Uses the installed Chrome; set VISIONGUARD_CHANNEL=msedge for Edge. Without
+// VISIONGUARD_SMOKE_MODEL the detection part is skipped.
+process.env.VITE_SUPABASE_URL = 'https://visionguard-fixture.invalid';
+process.env.VITE_SUPABASE_ANON_KEY = 'sb_publishable_fixture_only';
+process.env.VITE_YOLO_MODEL_URL = '';
+const base = 'http://127.0.0.1:3002';
+const web = fileURLToPath(new URL('../apps/web/', import.meta.url));
 const { chromium } = await import(process.env.VISIONGUARD_PLAYWRIGHT_MODULE || 'playwright-core');
+const { createServer } = await import('vite');
+process.chdir(web);
+const server = await createServer({ root: web, server: { host: '127.0.0.1', port: 3002, strictPort: true } });
+await server.listen();
 const fixtureVideo = fileURLToPath(new URL('../apps/web/public/imagery/motorway-sample.mp4', import.meta.url));
-const modelPath = process.env.VISIONGUARD_SMOKE_MODEL;
+const modelPath = process.env.VISIONGUARD_SMOKE_MODEL && resolve(started, process.env.VISIONGUARD_SMOKE_MODEL);
 const testBrowserTab = process.env.VISIONGUARD_SMOKE_TAB === '1';
 const captureTitle = 'VisionGuard Capture Fixture';
-const screenshots = process.env.VISIONGUARD_SMOKE_SCREENSHOTS;
+const screenshots = process.env.VISIONGUARD_SMOKE_SCREENSHOTS && resolve(started, process.env.VISIONGUARD_SMOKE_SCREENSHOTS);
 if (screenshots) await mkdir(screenshots, { recursive: true });
 const browser = await chromium.launch({
-  executablePath: process.env.VISIONGUARD_CHROMIUM || undefined,
+  channel: process.env.VISIONGUARD_CHANNEL || 'chrome',
   args: ['--disable-dev-shm-usage', '--use-fake-device-for-media-stream',
     ...(testBrowserTab ? ['--auto-select-tab-capture-source-by-title=' + captureTitle] : [])],
 });
@@ -67,6 +82,8 @@ if (modelPath) await context.route('**/models/yolo11s.onnx', route => route.fulf
   path: modelPath, contentType: 'application/octet-stream',
   headers: { 'cross-origin-resource-policy': 'same-origin' },
 }));
+// Public cameras come and go; the monitoring page has to cope without them.
+await context.route('https://video.iowadot.gov/**', route => route.abort());
 const page = await context.newPage();
 const screenshot = name => screenshots ? page.screenshot({ path: screenshots + '/' + name + '.jpg', type: 'jpeg', quality: 84 }) : Promise.resolve();
 const errors = [];
@@ -86,7 +103,7 @@ try {
   checked.push('Unauthenticated analysis route redirected to login.');
 
   await page.setViewportSize({width:390,height:844});
-  await open('/app', 'Overview');
+  await open('/app/overview', 'Overview');
   await screenshot('mobile-overview');
   const menu = page.getByRole('button',{name:'Open navigation'});
   await menu.click();
@@ -97,8 +114,8 @@ try {
   assert.equal(await menu.getAttribute('aria-expanded'),'false');
   checked.push('Mobile workspace drawer traps focus and restores it on Escape.');
 
-  await open('/app/users', 'User Management');
-  await page.getByRole('button',{name:/add (new )?user|provision (new )?user|create user/i}).first().click();
+  await open('/app/users', 'Users');
+  await page.getByRole('button',{name:'Add user'}).click();
   const dialog = page.getByRole('dialog');
   await dialog.waitFor();
   assert.equal(await dialog.evaluate(el=>el.contains(document.activeElement)), true);
@@ -113,43 +130,17 @@ try {
   checked.push('Admin retention saves one active key and records an audit entry through the test API.');
 
   await open('/app/analyze','Live analysis');
-  const analysisSettings = page.getByText('Analysis settings', {exact:true});
-  const playerRect = () => page.locator('.vg-player-frame').boundingBox();
-  const beforeSettings = await playerRect();
-  await analysisSettings.click();
-  assert.deepEqual(await playerRect(), beforeSettings);
-  const displayMenu = await page.locator('.vg-analysis-display').boundingBox();
-  assert.ok(displayMenu && displayMenu.x >= 0 && displayMenu.x + displayMenu.width <= page.viewportSize().width);
-  await page.keyboard.press('Escape');
-  assert.equal(await page.locator('.vg-analysis-advanced').evaluate(element => element.open), false);
-  await analysisSettings.click();
   const boxes = page.getByRole('checkbox',{name:'Boxes',exact:true});
   const labels = page.getByRole('checkbox',{name:'Labels',exact:true});
   await boxes.uncheck();
   assert.equal(await labels.isDisabled(),true);
   await boxes.check();
   assert.equal(await labels.isDisabled(),false);
-  const telemetry = page.getByRole('checkbox',{name:'Telemetry',exact:true});
-  await telemetry.uncheck();
-  assert.equal(await page.getByRole('heading',{name:'Live observations'}).count(),0);
-  await telemetry.check();
-  await page.getByRole('heading',{name:'Live observations'}).waitFor();
-  assert.equal(await page.getByRole('button',{name:'Focus view',exact:true}).count(),0);
-  await page.getByRole('heading',{name:'Live analysis',exact:true}).click();
-  assert.equal(await page.locator('.vg-analysis-advanced').evaluate(element => element.open), false);
-  checked.push('Display preferences open without shifting the player and dismiss on Escape or outside click.');
-
-  const openSources = () => page.getByRole('button',{name:/^(choose|change) source$/i}).click();
-  await openSources();
-  await page.getByRole('button',{name:/YouTube footage/}).click();
-  await page.getByRole('button',{name:'Intersection traffic footage'}).click();
-  const search = page.getByRole('link',{name:'Open YouTube search'});
-  assert.equal(new URL(await search.getAttribute('href')).searchParams.get('search_query'), 'Intersection traffic footage');
-  assert.equal(await search.getAttribute('target'), '_blank');
-  assert.equal(await page.getByRole('button',{name:'Select YouTube tab'}).isEnabled(), true);
-  await screenshot('mobile-youtube-source');
-  await page.keyboard.press('Escape');
-  checked.push('Guided YouTube offers direct search and a browser tab-selection action.');
+  for (const name of [/^Upload a traffic video/, 'Sample clip', 'Camera', 'Browser tab'])
+    await page.getByRole('button',{name, ...(typeof name === 'string' ? {exact:true} : {})}).waitFor();
+  await page.getByRole('heading',{name:'On screen'}).waitFor();
+  await screenshot('mobile-analysis-empty');
+  checked.push('The empty player offers a file, the sample, the camera and a browser tab; labels follow boxes.');
 
   if (testBrowserTab) {
     const capturePage = await context.newPage();
@@ -160,14 +151,10 @@ try {
     await capturePage.goto(base + '/capture-fixture');
     await capturePage.locator('video').evaluate(video => video.play());
     await page.bringToFront();
-    await openSources();
-    await page.getByRole('button',{name:/Existing browser tab/}).click();
+    await page.getByRole('button',{name:'Browser tab',exact:true}).click();
     await page.getByRole('button',{name:'Stop sharing',exact:true}).waitFor();
-    assert.equal(await page.locator('video').evaluate(video => video.srcObject?.getVideoTracks()[0]?.getSettings().displaySurface), 'browser');
-    await page.getByText('Analysis settings', {exact:true}).evaluate(summary => {
-      summary.closest('details').open = true;
-    });
-    await page.getByRole('checkbox',{name:/Keep tab sharing/}).check();
+    assert.equal(await page.locator('.vg-player-frame video').evaluate(video => video.srcObject?.getVideoTracks()[0]?.getSettings().displaySurface), 'browser');
+    await page.getByRole('checkbox',{name:'Keep sharing on other pages'}).check();
     await page.getByRole('button',{name:'Open navigation'}).click();
     await page.getByRole('link',{name:'Overview',exact:true}).click();
     await page.getByRole('button',{name:'Stop',exact:true}).click();
@@ -175,26 +162,25 @@ try {
     await capturePage.close();
     await page.getByRole('button',{name:'Open navigation'}).click();
     await page.getByRole('link',{name:'Live analysis',exact:true}).click();
-    await page.getByRole('button',{name:'Choose source',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Sample clip',exact:true}).waitFor();
     checked.push('Chromium shared an actual browser tab, kept it across workspace navigation and stopped from the top bar.');
   }
 
   await context.grantPermissions(['camera'], {origin:base});
-  await openSources();
-  await page.getByRole('button',{name:/Device camera/}).click();
+  await page.getByRole('button',{name:'Camera',exact:true}).click();
   await page.waitForFunction(()=>window.vgTestCapture?.getVideoTracks().some(track=>track.readyState==='live'));
-  await page.locator('video').waitFor();
+  await page.locator('.vg-player-frame video').waitFor();
   await page.getByRole('button',{name:'Pause analysis'}).click();
-  assert.equal(await page.locator('video').evaluate(video => video.paused), false);
+  assert.equal(await page.locator('.vg-player-frame video').evaluate(video => video.paused), false);
   assert.equal(await page.getByRole('slider',{name:'Seek video'}).count(),0);
   await page.getByRole('button',{name:'Resume analysis'}).click();
-  await openSources();
+  await page.getByRole('button',{name:'Stop camera'}).click();
   const picker = page.waitForEvent('filechooser');
-  await page.getByRole('button',{name:/Upload video/}).click();
+  await page.getByRole('button',{name:/^Upload a traffic video/}).click();
   await (await picker).setFiles(fixtureVideo);
   await page.waitForFunction(()=>window.vgTestCapture.getTracks().every(track=>track.readyState==='ended'));
-  await page.waitForFunction(()=>document.querySelector('video')?.src.startsWith('blob:') && document.querySelector('video')?.duration > 10);
-  checked.push('Camera analysis pauses independently of the fixture stream and switching to a file releases camera tracks.');
+  await page.waitForFunction(()=>document.querySelector('.vg-player-frame video')?.src.startsWith('blob:') && document.querySelector('.vg-player-frame video')?.duration > 10);
+  checked.push('Camera analysis pauses independently of the fixture stream and stopping it releases the camera.');
 
   await page.waitForFunction(() => {
     const video = document.querySelector('.vg-player-frame video');
@@ -210,14 +196,14 @@ try {
   await page.locator('.vg-player-frame').hover();
   await pause.click();
   await page.getByRole('button',{name:'Play',exact:true}).waitFor();
-  assert.equal(await page.locator('video').evaluate(video=>video.controls), false);
+  assert.equal(await page.locator('.vg-player-frame video').evaluate(video=>video.controls), false);
   await page.getByRole('group',{name:'Video player'}).focus();
   await page.keyboard.press('Home');
   await page.keyboard.press('ArrowRight');
-  assert.ok(await page.locator('video').evaluate(video=>video.currentTime >= 4.9));
+  assert.ok(await page.locator('.vg-player-frame video').evaluate(video=>video.currentTime >= 4.9));
   await page.getByLabel('Playback settings').click();
   await page.getByRole('radio',{name:'0.5×',exact:true}).check();
-  assert.equal(await page.locator('video').evaluate(video=>video.playbackRate), .5);
+  assert.equal(await page.locator('.vg-player-frame video').evaluate(video=>video.playbackRate), .5);
   await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Enter fullscreen'}).click();
   await page.waitForFunction(()=>document.fullscreenElement?.classList.contains('vg-player-frame'));
@@ -230,32 +216,33 @@ try {
   await page.getByRole('button',{name:'Exit fullscreen'}).click();
   checked.push('Shared playback bar provides keyboard seeking, slow playback and composite fullscreen.');
 
-  await page.getByText('Storage & privacy',{exact:true}).click();
-  await page.getByRole('checkbox',{name:'Keep this video on this device'}).check();
-  await page.getByText('Original saved locally',{exact:true}).waitFor();
-  await page.getByRole('button',{name:'Close current source'}).click();
-  await page.locator('video').waitFor({state:'detached'});
-  await openSources();
-  await page.getByRole('button',{name:/Reopen saved video/}).click();
-  await page.waitForFunction(()=>document.querySelector('video')?.currentTime > 0);
-  await page.getByRole('checkbox',{name:'Keep this video on this device'}).uncheck();
-  await page.getByText('Local retention disabled',{exact:true}).waitFor();
-  await page.getByRole('button',{name:'Close current source'}).click();
-  await openSources();
-  await page.getByRole('button',{name:/Reopen saved video/}).waitFor({state:'hidden'});
-  await page.keyboard.press('Escape');
-  checked.push('Opted-in original survived Close, reopened from IndexedDB and was removed when retention was disabled.');
+  await page.reload();
+  await page.waitForFunction(()=>document.querySelector('.vg-player-frame video')?.src.startsWith('blob:'));
+  await page.getByRole('button',{name:'Close video'}).click();
+  await page.locator('.vg-player-frame video').waitFor({state:'detached'});
+  const reopen = page.getByRole('button',{name:'Reopen motorway-sample.mp4'});
+  await reopen.click();
+  await page.waitForFunction(()=>document.querySelector('.vg-player-frame video')?.src.startsWith('blob:'));
+  await page.getByRole('button',{name:'Close video'}).click();
+  await open('/app/settings','Settings');
+  await page.getByRole('button',{name:/^Storage/}).click();
+  await page.getByText('motorway-sample.mp4').waitFor();
+  await page.getByRole('button',{name:'Remove from this device'}).click();
+  await page.getByText('motorway-sample.mp4').waitFor({state:'hidden'});
+  await open('/app/analyze','Live analysis');
+  await page.getByRole('button',{name:'Sample clip',exact:true}).waitFor();
+  assert.equal(await reopen.count(),0);
+  checked.push('A chosen video survives a reload, can be closed and reopened, and is gone once removed in Settings.');
 
   if (modelPath) {
     await page.setViewportSize({width:1440,height:1000});
-    await page.getByRole('button',{name:'Try sample footage'}).click();
+    await page.goto(base+'/app/analyze?quality=1');
+    await page.getByRole('button',{name:'Sample clip',exact:true}).click();
     await page.locator('[data-detector="ready"]').waitFor({timeout:90000});
-    // Give the CPU-only runner time to observe the short sample before it ends.
+    // Give a computer without a GPU time to look at the short clip.
     await page.locator('.vg-player-frame video').evaluate(video => { video.playbackRate = .5; });
-    await page.waitForFunction(() => {
-      const stat = [...document.querySelectorAll('.vg-live-counts > div')].find(item => /Observed tracks/.test(item.textContent));
-      return Number(stat?.querySelector('dd')?.textContent) > 0;
-    }, null, {timeout:30000});
+    await page.waitForFunction(() => Number(document.querySelector('.vg-vehicle-total strong')?.textContent) > 2, null, {timeout:30000});
+    await page.waitForFunction(() => /\d+ km\/h/.test(document.querySelector('.vg-vehicle-list')?.textContent ?? ''), null, {timeout:30000});
     await screenshot('desktop-analysis-real-yolo');
     await page.locator('.vg-player-frame').hover();
     await page.getByRole('button',{name:'Enter fullscreen'}).click();
@@ -282,16 +269,16 @@ try {
     await page.getByRole('button',{name:'Exit fullscreen'}).click();
     const inspect = page.getByRole('button',{name:'Scan paused frames'});
     await inspect.click();
-    await page.getByRole('heading',{name:'Frame inspection'}).waitFor({timeout:45000});
-    assert.equal(await page.locator('video').first().evaluate(video => video.paused), true);
+    await page.waitForFunction(() => document.querySelector('.vg-inspect-toggle')?.getAttribute('aria-pressed') === 'true' &&
+      Number(document.querySelector('.vg-vehicle-total strong')?.textContent) > 2, null, {timeout:45000});
+    assert.equal(await page.locator('.vg-player-frame video').evaluate(video => video.paused), true);
     await screenshot('frame-inspection');
     await inspect.click();
-    await page.getByRole('heading',{name:'Live observations'}).waitFor();
-    checked.push('Tiled inspection paused footage and returned to live telemetry.');
+    checked.push('Inspecting pauses the clip and finds vehicles in the still picture.');
     await page.setViewportSize({width:390,height:844});
     await screenshot('mobile-analysis-real-yolo');
-    await page.locator('video').evaluate(video => video.pause());
-    await page.waitForFunction(() => document.querySelector('video')?.paused);
+    await page.locator('.vg-player-frame video').evaluate(video => video.pause());
+    await page.waitForFunction(() => document.querySelector('.vg-player-frame video')?.paused);
     await page.getByRole('button',{name:'Open navigation'}).click();
     await page.getByRole('link',{name:'History',exact:true}).click();
     const observation = page.locator('.vg-history-row').filter({hasText:'Sample · A40 motorway'});
@@ -299,6 +286,17 @@ try {
     assert.ok((await observation.textContent()).includes('Built-in sample'));
     checked.push('Licensed A40 sample produced real YOLO11s tracks and nonempty canvas pixels in composite fullscreen.');
   }
+
+  await page.setViewportSize({width:1440,height:1000});
+  await open('/app/monitor', 'Live monitoring');
+  assert.equal(await page.getByRole('combobox',{name:/^Camera \d source$/}).count(), 4);
+  await page.getByText('Camera unavailable').first().waitFor({timeout:40000});
+  await page.getByRole('button',{name:'Stop all feeds'}).click();
+  await page.waitForFunction(() => [...document.querySelectorAll('.vg-monitor-empty strong')].filter(item => item.textContent === 'Stopped').length === 4);
+  await page.getByRole('button',{name:'Start all feeds'}).waitFor();
+  await screenshot('desktop-monitoring-offline');
+  checked.push('Live monitoring shows four cameras, says when they are unavailable and stops them all.');
+  await page.setViewportSize({width:390,height:844});
 
   await open('/app/cases', 'Incidents');
   await page.getByRole('button',{name:'Add incident',exact:true}).click();
@@ -347,7 +345,7 @@ try {
 
   role = 'Viewer';
   await page.goto(base+'/app/users');
-  await page.waitForURL(base+'/app');
+  await page.waitForURL(url => url.pathname !== '/app/users');
   await page.getByRole('heading',{name:'Overview'}).waitFor();
   checked.push('Viewer access to the admin Users route redirects to Overview.');
 
@@ -369,4 +367,5 @@ try {
 } finally {
   checked.forEach(message => console.log(message));
   await browser.close();
+  await server.close();
 }
