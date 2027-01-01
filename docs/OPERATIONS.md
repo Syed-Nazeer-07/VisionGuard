@@ -61,7 +61,7 @@ Cloudflare build variables alone cannot configure the Supabase function.
 
 ### Understanding speed and motion
 
-A single camera cannot measure road speed without knowing the road's geometry. VisionGuard has it only for the sample clip, taken from the lane markings, and shows `≈ km/h` there. Elsewhere vehicles show as moving or stopped. Records saved by earlier versions keep their older, rougher speed figures.
+A single camera cannot measure road speed without knowing the road's geometry. VisionGuard has it for the sample clip, taken from the lane markings, and roughly for the live cameras, fitted to lane markings and the size of cars. It shows `≈ km/h` there. Elsewhere vehicles show as moving or stopped. Records saved by earlier versions keep their older, rougher speed figures.
 
 **Never use VisionGuard's current speed estimates or review flags as legal enforcement evidence.** A flag marked **Reviewed** only records a user workflow decision; it does not establish a violation. Misclassification, occlusion, camera movement, lighting and dropped frames can also affect counts and tracking.
 

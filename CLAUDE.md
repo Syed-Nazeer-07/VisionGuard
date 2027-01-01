@@ -37,7 +37,7 @@ Design detail: `docs/ARCHITECTURE.md`.
 ## Rules
 
 - Inference runs only in the browser. Do not add a Python or localhost analysis server; `npm run test:architecture` rejects it. An empty local `backend/` folder is a leftover.
-- One tracker per feed. Speed is shown only for the sample clip, estimated from its lane markings (`apps/web/src/pipeline/tracker/roadPlane.ts`); all other video shows moving or stopped. Never present a speed as measured.
+- One tracker per feed. Speed is shown only for the sample clip, estimated from its lane markings (`apps/web/src/pipeline/tracker/roadPlane.ts`), and the live cameras, roughly estimated from lane markings and car sizes (`apps/web/src/monitoring/sources.ts`); all other video shows moving or stopped. Never present a speed as measured.
 - Keep historical-data compatibility (`apps/web/src/services/legacyAnalysisArtifacts.ts`).
 - Add new migrations; do not edit ones already in `supabase/migrations`. Ask before applying anything to a remote Supabase project, and confirm which project first.
 - Every table holding user data needs row-level security that limits rows to their owner.

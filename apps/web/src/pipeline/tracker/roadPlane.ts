@@ -1,7 +1,7 @@
 /**
- * Distances on a road whose geometry has been measured. Speed needs this: a
- * picture alone cannot say how far away anything is. Only the sample clip has
- * it; the live cameras can be re-aimed and uploaded video is unknown.
+ * Distances on a road whose geometry has been worked out. Speed needs this: a
+ * picture alone cannot say how far away anything is. The sample clip and the
+ * live cameras (monitoring/sources.ts) have it; uploaded video does not.
  */
 export type Road = {
   /** Where the road's lines meet, as fractions of the picture's width and height. */
@@ -10,6 +10,11 @@ export type Road = {
   depth: number;
   /** Camera height above the road in metres, for sideways distance. */
   cameraHeight: number;
+  /** For a camera that can be re-aimed: how tall a car looks, in metres on this
+   * road. Once the cars there look different, the view is no longer this one. */
+  carHeight?: number;
+  /** Speeds are rounded to this many km/h. */
+  step?: number;
 };
 
 /** The sample clip, measured from its own lane markings in a 960 x 540 frame:
@@ -24,6 +29,13 @@ export function groundPoint(road: Road, x: number, y: number, width: number, hei
   const drop = y / height - road.horizonY;
   if (!(drop >= MIN_DROP)) return null;
   return { across: road.cameraHeight * (x - road.vanishX * width) / (drop * height), along: road.depth / drop };
+}
+
+/** Whether cars of `carHeight` pixels at line `y` are as tall as this road says. */
+export function carsFit(road: Road, y: number, carHeight: number, height: number) {
+  const drop = y - road.horizonY * height;
+  const ratio = carHeight * road.cameraHeight / (drop * (road.carHeight ?? 1));
+  return drop > 0 && ratio > .8 && ratio < 1.25;
 }
 
 type Box = { x: number; y: number; w: number; h: number };

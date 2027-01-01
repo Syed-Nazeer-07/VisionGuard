@@ -197,7 +197,7 @@ export default function Settings() {
           </>}
           {section==='about' && <div className="space-y-5 text-sm text-slate-600">
             <h3 className="font-semibold text-slate-900">About VisionGuard</h3>
-            <p>Vehicles are detected in your browser. Speed is shown only for the sample clip, where it is estimated from the lane markings. It is not proof of an offence.</p>
+            <p>Vehicles are detected in your browser. Speed is shown only for the sample clip and the live cameras, where it is a rough estimate from lane markings and the size of cars. It is not proof of an offence.</p>
             <p>Camera and tab access is asked for only when you choose that source.</p>
             <a className="vg-secondary" href="https://github.com/Syed-Nazeer-07/VisionGuard" target="_blank" rel="noopener noreferrer">Project documentation and support</a>
           </div>}

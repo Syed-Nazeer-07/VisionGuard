@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { groundPoint, pathKmh, SAMPLE_ROAD } from './roadPlane';
+import { MONITOR_CATALOG } from '../../monitoring/sources';
+import { carsFit, groundPoint, pathKmh, SAMPLE_ROAD } from './roadPlane';
 
 const at = (x: number, y: number) => groundPoint(SAMPLE_ROAD, x, y, 960, 540)!;
 
@@ -32,5 +33,28 @@ describe('sample road', () => {
   it('gives no speed from too few or too scattered sightings', () => {
     expect(pathKmh(SAMPLE_ROAD, drive(60).slice(0, 3), 960, 540)).toBeNull();
     expect(pathKmh(SAMPLE_ROAD, drive(30, 25), 960, 540)).toBeNull();
+  });
+});
+
+describe('live camera roads', () => {
+  const road = (id: string) => MONITOR_CATALOG.find(source => source.id === id)!.road;
+  // The same spot on two dashes in a row, in a 480 x 270 picture. US dashes repeat every 40 ft.
+  it.each([
+    ['dqtv26', [470, 106], [403, 85.5]], ['sctv21', [327, 139.5], [412, 169]], ['sctv21', [200, 159.5], [268.5, 202.5]],
+    ['sctv42', [182, 162], [236, 238]], ['wltv202c', [190, 55], [174.5, 76]], ['wltv208c', [161, 70], [178, 103]], ['wltv208c', [324, 62], [390, 90]],
+  ])('puts two lane dashes about 12.2 m apart on %s', (id, a, b) => {
+    const from = groundPoint(road(id), a[0], a[1], 480, 270)!, to = groundPoint(road(id), b[0], b[1], 480, 270)!;
+    const metres = Math.hypot(from.across - to.across, from.along - to.along);
+    expect(metres).toBeGreaterThan(10.5);
+    expect(metres).toBeLessThan(13.8);
+  });
+
+  it('knows its own cars and rejects those of a zoomed view', () => {
+    for (const { road } of MONITOR_CATALOG) {
+      const y = 180, usual = road.carHeight! * (y - road.horizonY * 270) / road.cameraHeight;
+      expect(carsFit(road, y, usual, 270)).toBe(true);
+      expect(carsFit(road, y, usual * 1.5, 270)).toBe(false);
+      expect(carsFit(road, y, usual / 1.5, 270)).toBe(false);
+    }
   });
 });

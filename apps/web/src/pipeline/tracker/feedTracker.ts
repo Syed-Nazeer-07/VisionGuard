@@ -1,7 +1,7 @@
 import type { BoundingBox } from '../types';
 import { isPrimaryVehicle } from '../detector/liveVehicles';
 import type { LiveTrack } from './liveProjection';
-import { pathKmh, type Road } from './roadPlane';
+import { carsFit, pathKmh, type Road } from './roadPlane';
 
 /**
  * One tracker per video feed. It alone owns every vehicle's identity, box,
@@ -192,6 +192,12 @@ class CarHeights {
     const height = mh + slope * (bottom - my);
     return height > mh * .2 ? height : null;
   }
+
+  /** Two lines of the picture where many cars are seen: the middle, and nearer. */
+  usual() {
+    const mean = this.y / this.n, spread = Math.sqrt(Math.max(0, this.yy / this.n - mean * mean));
+    return [mean, mean + spread];
+  }
 }
 
 /** Straight line through weighted points: its value and slope at `at`. */
@@ -237,7 +243,7 @@ export class FeedTracker {
   /** When the whole picture was last looked at, and the usual time between two such looks. */
   private lastWhole = -Infinity;
   private interval = .2;
-  /** Set only where the road has been measured; without it there is no speed. */
+  /** Set only where the road is known; without it there is no speed. */
   road: Road | null = null;
   /** Seconds of sightings that are always known past the picture on screen. */
   ahead = .3;
@@ -596,13 +602,26 @@ export class FeedTracker {
     const moved = shift >= Math.max(2, size * (track.moving === false ? .2 : .1));
     if (!moved && Math.max(now.w, now.h) < this.width * .04) return;
     track.moving = moved;
-    if (!this.road) return;
+    if (!this.road || !this.onRoad(this.road)) { track.estimate = track.speed = null; return; }
     if (!moved) { track.estimate = track.speed = 0; return; }
     const kmh = pathKmh(this.road, track.keys.filter(key => time - key.t <= 2.5 && !key.cut?.bottom), this.width, this.height);
-    if (kmh === null) return;
+    // One that has just set off is not at 0 any more, even if its speed is unknown.
+    if (kmh === null) { track.speed ||= null; return; }
     track.estimate = !track.estimate ? kmh : track.estimate + (kmh - track.estimate) * .35;
     // The number on screen changes only when the speed really has.
-    if (!track.speed || Math.abs(track.estimate - track.speed) >= 2) track.speed = Math.round(track.estimate);
+    const { step = 1 } = this.road;
+    if (!track.speed || Math.abs(track.estimate - track.speed) >= Math.max(2, step * .8)) {
+      track.speed = Math.max(step, Math.round(track.estimate / step) * step);
+    }
+  }
+
+  /** A camera that can be re-aimed shows the known road only while the cars on it
+   * are as large as they should be, in the middle and nearer. */
+  private onRoad(road: Road) {
+    return !road.carHeight || this.cars.usual().every(y => {
+      const height = this.cars.at(y);
+      return height !== null && carsFit(road, y, height, this.height);
+    });
   }
 
   /** The boxes for the picture now going on screen. */

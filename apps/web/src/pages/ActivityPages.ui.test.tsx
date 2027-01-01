@@ -82,7 +82,7 @@ describe('operations workspace interactions', () => {
       expect(view.host.textContent).toContain('Keep uploaded videos on this device');
       expect(view.host.querySelector('.vg-settings-save')).toBeNull();
       act(() => options[5].click());
-      expect(view.host.textContent).toContain('estimated from the lane markings');
+      expect(view.host.textContent).toContain('a rough estimate from lane markings and the size of cars');
       expect(view.host.querySelector('.vg-settings-save')).toBeNull();
     } finally { view.dispose(); }
   });

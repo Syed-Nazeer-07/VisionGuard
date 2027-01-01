@@ -37,5 +37,7 @@ One existing YOLO11s model and worker, independent tracker state, bounded 640-pi
 - Players connect at once without waiting for the model.
 - Fullscreen expands the original player and keeps its HLS connection.
 - When the device has time, close-ups look again for small and partly hidden vehicles.
-- There are no speeds here: the cameras can be re-aimed, so distances in the picture are unknown. Each vehicle shows as moving or stopped. A distant vehicle whose motion is too small to see shows neither.
+- Speeds are rough estimates, rounded to 5 km/h, and can be off by a quarter or more. Each camera's road (`apps/web/src/monitoring/sources.ts`) was fitted once to lane dashes, where it has them, and to the size of recorded cars. Nothing has checked them against a real speed.
+- A camera shows speeds after about 15 clear sightings of cars, and only while cars have the size its road predicts. If it is re-aimed or zoomed, speeds disappear and vehicles show without one; its road then has to be fitted again. A small change can go unnoticed.
+- A distant vehicle shows no speed.
 - Models: the standard model is used by default. A small model is offered, and chosen automatically on devices without graphics acceleration, only when `yolo11n.onnx` is hosted beside `yolo11s.onnx`.

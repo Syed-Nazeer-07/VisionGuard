@@ -60,7 +60,7 @@ Choose **Fast** (YOLO11n), **Balanced** (YOLO11s) or **Auto**. On a Snapdragon X
 
 - Small, distant or partly hidden vehicles can be missed. Fog, glare and shadows can produce boxes where there is no vehicle.
 - Cars, trucks and buses can be mistaken for one another, most often on low-resolution cameras.
-- Speed is shown only for the sample clip. It is an estimate from the lane markings, not a measurement. All other video shows moving or stopped.
+- Speed is shown only for the sample clip and the live cameras. It is an estimate from lane markings and the size of cars, not a measurement, and is rougher on the live cameras. All other video shows moving or stopped.
 - Public cameras can pause, go offline or be re-aimed.
 - A flagged incident is something to review, not a confirmed offence.
 

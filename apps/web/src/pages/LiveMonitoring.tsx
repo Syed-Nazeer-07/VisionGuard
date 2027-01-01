@@ -170,6 +170,7 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
     }
     slot.mediaTime = time;
     slot.frameAt = now;
+    slot.tracker.road = sourceRef.current[i].road;
     const el = slot.elements;
     if (!el || !activeRef.current || document.hidden) return;
     const video = el.video;
@@ -459,6 +460,6 @@ export function MonitoringWorkspace({ active = true }: { active?: boolean }) {
         </article>;
       })}
     </div>
-    <p className="vg-monitor-disclaimer">Traffic cameras: <a href={IOWA_CATALOG} target="_blank" rel="noreferrer">Iowa DOT, CC BY 4.0</a> (<a href={IOWA_TERMS} target="_blank" rel="noreferrer">terms</a>). Speeds are not shown, because these cameras can be re-aimed.</p>
+    <p className="vg-monitor-disclaimer">Traffic cameras: <a href={IOWA_CATALOG} target="_blank" rel="noreferrer">Iowa DOT, CC BY 4.0</a> (<a href={IOWA_TERMS} target="_blank" rel="noreferrer">terms</a>). Speeds are rough estimates, not measurements.</p>
   </section>;
 }

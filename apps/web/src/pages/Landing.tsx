@@ -100,7 +100,7 @@ export function Landing() {
           <h2>What you get from a traffic camera.</h2>
           <div className="vgn-feature-strip" aria-label="Analysis capabilities">
             <div><h3>Vehicle detection</h3><p>A box and a type for each car, truck, bus and motorcycle.</p></div>
-            <div><h3>Movement tracking</h3><p>Each vehicle keeps its number while it is in the picture, and shows as moving or stopped.</p></div>
+            <div><h3>Movement tracking</h3><p>Each vehicle keeps its number while it is in the picture, and shows as moving or stopped. Known roads also get an estimated speed.</p></div>
             <div><h3>Structured findings</h3><p>Every session is saved with its counts, so you can return to it and export it.</p></div>
           </div>
           <a href="/register" className="vgn-text-action">Open the workspace <ArrowRight size={16}/></a>
@@ -155,7 +155,7 @@ export function Landing() {
             <details><summary>Do I need to install anything?<ChevronRight size={19}/></summary><p>VisionGuard runs in a supported browser. A modern Chromium-based browser such as Chrome or Edge is recommended.</p></details>
             <details><summary>Can I use my own footage?<ChevronRight size={19}/></summary><p>Yes. Open a local video, use a supported camera or share an authorized browser tab. Included sample footage is also available.</p></details>
             <details><summary>Does VisionGuard upload my video?<ChevronRight size={19}/></summary><p>Detection happens in your browser. A copy of your video is kept on your device so it survives a refresh, which you can switch off. Cloud backup requires an explicit upload.</p></details>
-            <details><summary>Does VisionGuard measure speed?<ChevronRight size={19}/></summary><p>Only on the sample clip, estimated from its lane markings and not verified. Other video shows vehicles as moving or stopped, because a camera alone cannot tell distance. Review flags require human judgment and are not proof of an offence.</p></details>
+            <details><summary>Does VisionGuard measure speed?<ChevronRight size={19}/></summary><p>No, it estimates it. The sample clip and the live cameras show a speed worked out from lane markings and the size of cars, which is not verified. Your own video shows vehicles as moving or stopped, because a camera alone cannot tell distance. Review flags require human judgment and are not proof of an offence.</p></details>
           </div>
         </div>
       </section>

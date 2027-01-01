@@ -310,6 +310,37 @@ describe('feed tracker', () => {
     expect(Math.max(...speeds)).toBeLessThan(59);
   });
 
+  it('shows rounded speeds on a live camera, and none once it is zoomed', () => {
+    const road = { vanishX: .5, horizonY: 0, depth: 20, cameraHeight: 6, carHeight: 1.5, step: 5 };
+    for (const zoom of [1, 1.6]) {
+      const tracker = new FeedTracker(), speeds = new Set<number | null>();
+      tracker.road = road;
+      // Cars crossing at 10 m/s, 36 km/h, one behind the other, as seen at this zoom.
+      for (let i = 0; i < 30; i++) {
+        tracker.update([110, 200].flatMap(y => [-20, 0, 20].map(x => {
+          const scale = y / road.cameraHeight;
+          return car(240 + (x + (i * 2) % 20 - 10) * scale, y - .75 * scale * zoom, .8, 4.5 * scale * zoom, 1.5 * scale * zoom);
+        })).filter(box => box.x > 30 && box.x < 450), i * .2, 480, 270);
+        if (i > 6) for (const box of tracker.boxesAt(i * .2)) if (box.motion === 'moving') speeds.add(box.speedKmh ?? null);
+      }
+      // A car that has just come into view has no speed yet.
+      if (zoom === 1) speeds.delete(null);
+      expect([...speeds]).toEqual(zoom === 1 ? [35] : [null]);
+    }
+  });
+
+  it('never shows a moving vehicle at 0 km/h when it is too far away for a speed', () => {
+    const tracker = new FeedTracker(), seen = new Set<string>();
+    tracker.road = { vanishX: .5, horizonY: 0, depth: 20, cameraHeight: 6 };
+    for (let i = 0; i < 40; i++) {
+      tracker.update([car(100 + Math.max(0, i - 15) * 4, 32, .8, 28, 15)], i * .2, 480, 270);
+      for (const box of tracker.boxesAt(i * .2)) seen.add(box.motion + ' ' + box.speedKmh);
+    }
+    expect(seen).toContain('stopped 0');
+    expect(seen).toContain('moving null');
+    expect(seen).not.toContain('moving 0');
+  });
+
   it('picks up a fast vehicle when the detector only looks once a second', () => {
     const tracker = new FeedTracker();
     for (let i = 0; i < 4; i++) tracker.update([car(100 + i * 190, 200, .5)], i * .8, 1280, 720);
